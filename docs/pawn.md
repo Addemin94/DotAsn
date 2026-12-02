@@ -26,6 +26,15 @@ for example when a host declares the natives of the UPER core itself and ships t
 
 Types outside the Pawn subset are reported as ASN7002 and left out. The subset is listed in the ADR.
 
+**Names.** Pawn keeps the first `sNAMEMAX` characters of a symbol, 31 in a stock toolchain,
+which the compiler and the runtime share. A generated name longer than that is the error ASN7004,
+listed for every such name, and nothing is written. Shorten the ASN.1 names, the type's or a field's,
+until every name fits, since the names a schema chooses are the names a script reads.
+
+* `--max-name-length <n>` sets the limit, for a toolchain built with another `sNAMEMAX`. It is at least 8.
+* `--shorten-names` shortens instead: a type's prefix to its capital initials, `NetworkInterfaceConfigurationValue`
+  to `NICV`, and any other name to its start and a hash, each reported as ASN7001.
+
 ## 2. Fill a value layout
 
 Pawn has no structures, so a value lives in a cell array, at offsets the generated constants name.

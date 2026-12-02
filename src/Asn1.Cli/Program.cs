@@ -266,7 +266,16 @@ internal static class Program
         var encoding = new Option<string>("--encoding") { Description = "The encoding rules: coer (default), or uper through a host's natives.", DefaultValueFactory = _ => "coer" };
         encoding.AcceptOnlyFromAmong("coer", "uper");
         var noCore = new Option<bool>("--no-core") { Description = "Do not write the core library, which the host then provides on the include path." };
-        var cmd = new Command("generate-pawn", "Generate Pawn value layouts with canonical OER (COER) or unaligned PER (UPER) encoders and decoders.") { paths, output, modules, noManifest, encoding, noCore };
+        var maxNameLength = new Option<int>("--max-name-length") { Description = "The longest name a generated symbol may have, the Pawn toolchain's sNAMEMAX (default 31).", DefaultValueFactory = _ => PawnGenerator.DefaultMaxNameLength };
+        maxNameLength.Validators.Add(r =>
+        {
+            if (r.GetValueOrDefault<int>() < PawnGenerator.MinMaxNameLength)
+            {
+                r.AddError($"--max-name-length must be at least {PawnGenerator.MinMaxNameLength}.");
+            }
+        });
+        var shortenNames = new Option<bool>("--shorten-names") { Description = "Shorten names longer than the limit instead of reporting them as errors." };
+        var cmd = new Command("generate-pawn", "Generate Pawn value layouts with canonical OER (COER) or unaligned PER (UPER) encoders and decoders.") { paths, output, modules, noManifest, encoding, noCore, maxNameLength, shortenNames };
         return Wrap(cmd, async (p, ct) =>
         {
             var diagnostics = new List<Diagnostic>();
@@ -288,9 +297,18 @@ internal static class Program
                 GenerateLayoutManifest = !p.GetValue(noManifest),
                 Encoding = p.GetValue(encoding) == "uper" ? PawnEncoding.Uper : PawnEncoding.Coer,
                 IncludeCore = !p.GetValue(noCore),
+                MaxNameLength = p.GetValue(maxNameLength),
+                ShortenNames = p.GetValue(shortenNames),
             };
             var result = PawnGenerator.Generate(compilation, options);
             diagnostics.AddRange(result.Diagnostics);
+
+            // A library with names the compiler would cut is no library, so nothing is written.
+            if (result.Diagnostics.Any(d => d.IsError))
+            {
+                return Report(p, diagnostics, DiagnosticOutputFormat.Text);
+            }
+
             var dir = p.GetValue(output) ?? "generated";
             Directory.CreateDirectory(dir);
             foreach (var f in result.Files)

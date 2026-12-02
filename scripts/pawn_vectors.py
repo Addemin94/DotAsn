@@ -317,7 +317,7 @@ def run_file(path, args, runner, work):
     out = os.path.join(work, name)
     specs = [os.path.join(ROOT, spec) for spec in vectors["specs"]]
     generated = subprocess.run(
-        ["dotnet", CLI, "generate-pawn", "--quiet", "--encoding", args.encoding, "-o", out] + specs,
+        ["dotnet", CLI, "generate-pawn", "--quiet", "--shorten-names", "--encoding", args.encoding, "-o", out] + specs,
         capture_output=True, text=True,
     )
     if not os.path.exists(os.path.join(out, "dotasn-pawn-layout.json")):

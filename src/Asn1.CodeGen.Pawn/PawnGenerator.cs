@@ -33,6 +33,19 @@ public sealed record PawnGeneratorOptions
     public bool GenerateLayoutManifest { get; init; } = true;
 
     /// <summary>
+    /// The longest name a generated symbol may have. Pawn's compiler and runtime share one limit, <c>sNAMEMAX</c>,
+    /// which is <see cref="PawnGenerator.DefaultMaxNameLength"/> unless the toolchain was built with another.
+    /// </summary>
+    public int MaxNameLength { get; init; } = PawnGenerator.DefaultMaxNameLength;
+
+    /// <summary>
+    /// Shorten a name longer than <see cref="MaxNameLength"/>: a type's prefix to its capital initials,
+    /// another name to its start and a hash, each reported as ASN7001.
+    /// False reports every such name as the error ASN7004 instead, so the schema's author chooses the shorter name.
+    /// </summary>
+    public bool ShortenNames { get; init; }
+
+    /// <summary>
     /// Also write the core library, <see cref="PawnGenerator.CoreFileName"/> or <see cref="PawnGenerator.UperCoreFileName"/>.
     /// False when the host already provides it on the include path, for example as the declaration of its natives.
     /// The generated modules include it either way.
@@ -75,7 +88,11 @@ public sealed class PawnGenerator
     public const string ManifestFileName = "dotasn-pawn-layout.json";
 
     /// <summary>Pawn truncates symbols to this many characters.</summary>
-    private const int MaxNameLength = 31;
+    /// <summary>The name limit of a stock Pawn toolchain, its <c>sNAMEMAX</c>.</summary>
+    public const int DefaultMaxNameLength = 31;
+
+    /// <summary>The shortest name limit, which leaves a shortened name room for a separator, a hash and a number.</summary>
+    public const int MinMaxNameLength = 8;
 
     private static readonly HashSet<string> s_reserved = new(StringComparer.Ordinal)
     {
@@ -104,7 +121,9 @@ public sealed class PawnGenerator
     public static PawnGenerationResult Generate(Asn1Compilation compilation, PawnGeneratorOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(compilation);
-        var g = new PawnGenerator(compilation, options ?? new PawnGeneratorOptions());
+        options ??= new PawnGeneratorOptions();
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxNameLength, MinMaxNameLength, nameof(options));
+        var g = new PawnGenerator(compilation, options);
         var modules = compilation.Modules.Where(m => g._options.Modules is null || g._options.Modules.Contains(m.Name)).ToList();
         foreach (var module in modules)
         {
@@ -166,22 +185,28 @@ public sealed class PawnGenerator
             name += "_";
         }
 
-        if (name.Length > MaxNameLength)
+        var maxLength = _options.MaxNameLength;
+        if ((name.Length > maxLength) && _options.ShortenNames)
         {
             var hash = Fnv1a(name).ToString("x4", CultureInfo.InvariantCulture)[..4];
-            name = name[..(MaxNameLength - 5)] + "_" + hash;
+            name = name[..(maxLength - 5)] + "_" + hash;
         }
 
         var candidate = name;
         for (var i = 2; !_names.Add(candidate); i++)
         {
             var suffix = i.ToString(CultureInfo.InvariantCulture);
-            candidate = (name.Length + suffix.Length > MaxNameLength ? name[..(MaxNameLength - suffix.Length)] : name) + suffix;
+            var keepsLength = (name.Length + suffix.Length <= maxLength) || !_options.ShortenNames;
+            candidate = (keepsLength ? name : name[..(maxLength - suffix.Length)]) + suffix;
         }
 
-        if (candidate != Sanitize(preferred))
+        if (candidate.Length > maxLength)
         {
-            _diagnostics.Add(Diagnostic.Create(DiagnosticCatalog.IdentifierRenamed, location, preferred, candidate, "Pawn keeps 31 characters of a symbol"));
+            _diagnostics.Add(Diagnostic.Create(DiagnosticCatalog.NameTooLong, location, candidate, candidate.Length, maxLength));
+        }
+        else if (candidate != Sanitize(preferred))
+        {
+            _diagnostics.Add(Diagnostic.Create(DiagnosticCatalog.IdentifierRenamed, location, preferred, candidate, $"Pawn keeps {maxLength} characters of a symbol"));
         }
 
         return candidate;
@@ -226,7 +251,7 @@ public sealed class PawnGenerator
             var prefix = Allocate(Prefix(assignment.Name, layout), assignment.Location);
             if (prefix != Sanitize(assignment.Name))
             {
-                _diagnostics.Add(Diagnostic.Create(DiagnosticCatalog.IdentifierRenamed, assignment.Location, assignment.Name, prefix, "a shorter prefix keeps the type's constants within Pawn's 31 characters"));
+                _diagnostics.Add(Diagnostic.Create(DiagnosticCatalog.IdentifierRenamed, assignment.Location, assignment.Name, prefix, $"a shorter prefix keeps the type's constants within Pawn's {_options.MaxNameLength} characters"));
             }
 
             var candidate = new PawnTypeEntry(assignment, prefix) { Layout = layout };
@@ -248,18 +273,21 @@ public sealed class PawnGenerator
         return entry;
     }
 
-    /// <summary>The type's name, or its capital initials when its longest constant would exceed Pawn's limit.</summary>
-    private static string Prefix(string name, PawnLayout layout)
+    /// <summary>
+    /// The type's name, or, when shortening is allowed, its capital initials once its longest constant would exceed
+    /// the name limit. Without shortening, each name that would exceed it is reported where it is allocated.
+    /// </summary>
+    private string Prefix(string name, PawnLayout layout)
     {
         var sanitized = Sanitize(name);
         var longest = PawnConstantsEmitter.Collect(layout).Select(c => c.Suffix.Length).Append("_encode".Length).Max();
-        if (sanitized.Length + longest <= MaxNameLength)
+        if ((sanitized.Length + longest <= _options.MaxNameLength) || !_options.ShortenNames)
         {
             return sanitized;
         }
 
         var initials = new string([.. sanitized.Where((c, i) => i == 0 || char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c))]);
-        return initials.Length >= 2 ? initials : sanitized[..Math.Max(2, MaxNameLength - longest)];
+        return initials.Length >= 2 ? initials : sanitized[..Math.Max(2, _options.MaxNameLength - longest)];
     }
 
     private PawnLayout Build(AsnType type, bool topLevel = false)

@@ -28,8 +28,11 @@ public partial class PawnGeneratorTests
 
     public static TheoryData<string> Specs() => [.. s_specs];
 
-    private static PawnGenerationResult Generate(string asn) =>
-        PawnGenerator.Generate(Asn1Compilation.Create([new SourceText("test.asn", asn)]));
+    // The corpora name some types beyond Pawn's limit, so their generation shortens names.
+    private static readonly PawnGeneratorOptions s_shortened = new() { ShortenNames = true };
+
+    private static PawnGenerationResult Generate(string asn, PawnGeneratorOptions? options = null) =>
+        PawnGenerator.Generate(Asn1Compilation.Create([new SourceText("test.asn", asn)]), options);
 
     private static string Module(PawnGenerationResult result) =>
         Assert.Single(result.Files, f => f.Path is not (PawnGenerator.CoreFileName or PawnGenerator.ManifestFileName)).Content;
@@ -42,8 +45,8 @@ public partial class PawnGeneratorTests
     public void GeneratesEveryModuleDeterministicallyWithinPawnNameLimits(string spec)
     {
         var compilation = Asn1Compilation.Create([new SourceText(spec, File.ReadAllText(Path.Combine(GeneratedAssembly.Root, spec)))]);
-        var first = PawnGenerator.Generate(compilation);
-        var second = PawnGenerator.Generate(compilation);
+        var first = PawnGenerator.Generate(compilation, s_shortened);
+        var second = PawnGenerator.Generate(compilation, s_shortened);
 
         Assert.Equal(first.Files.Select(f => f.Content), second.Files.Select(f => f.Content));
         Assert.Single(first.Files, f => f.Path == PawnGenerator.CoreFileName);
@@ -140,17 +143,19 @@ public partial class PawnGeneratorTests
         Assert.Contains("stock bool:Fine_encode(", Module(result), StringComparison.Ordinal);
     }
 
+    private const string LongNames = """
+        M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+        NetworkInterfaceConfigurationValue ::= SEQUENCE {
+            interfaceNumber        INTEGER (1..65535),
+            maximumTransferOctets  INTEGER (0..4294967295)
+        }
+        END
+        """;
+
     [Fact]
     public void ShortensSymbolsThatPawnWouldTruncate()
     {
-        var result = Generate("""
-            M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
-            NetworkInterfaceConfigurationValue ::= SEQUENCE {
-                interfaceNumber        INTEGER (1..65535),
-                maximumTransferOctets  INTEGER (0..4294967295)
-            }
-            END
-            """);
+        var result = Generate(LongNames, s_shortened);
 
         var module = Module(result);
         Assert.Contains("stock bool:NICV_encode(", module, StringComparison.Ordinal);
@@ -196,8 +201,8 @@ public partial class PawnGeneratorTests
     public void GeneratesUperForEveryModuleDeterministicallyWithinPawnNameLimits(string spec)
     {
         var compilation = Asn1Compilation.Create([new SourceText(spec, File.ReadAllText(Path.Combine(GeneratedAssembly.Root, spec)))]);
-        var first = PawnGenerator.Generate(compilation, s_uper);
-        var second = PawnGenerator.Generate(compilation, s_uper);
+        var first = PawnGenerator.Generate(compilation, s_uper with { ShortenNames = true });
+        var second = PawnGenerator.Generate(compilation, s_uper with { ShortenNames = true });
 
         Assert.Equal(first.Files.Select(f => f.Content), second.Files.Select(f => f.Content));
         Assert.Single(first.Files, f => f.Path == PawnGenerator.UperCoreFileName);
@@ -350,5 +355,46 @@ public partial class PawnGeneratorTests
         Assert.Contains(alarmUses, u => u.EndsWith("Limits", StringComparison.Ordinal));
         Assert.Empty(Uses("Reading"));
         Assert.Empty(Uses("Limits"));
+    }
+
+    [Fact]
+    public void RefusesEveryNameLongerThanTheLimitByDefault()
+    {
+        var result = Generate(LongNames);
+
+        var tooLong = result.Diagnostics.Where(d => d.Descriptor == DiagnosticCatalog.NameTooLong).Select(d => d.Message).ToList();
+        Assert.Contains(tooLong, m => m.Contains("'NetworkInterfaceConfigurationValue_encode' is 41 characters, longer than the limit of 31", StringComparison.Ordinal));
+        Assert.Contains(tooLong, m => m.Contains("'NetworkInterfaceConfigurationValue_maximumTransferOctets'", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Descriptor == DiagnosticCatalog.IdentifierRenamed);
+        Assert.True(result.Diagnostics.Any(d => d.IsError));
+    }
+
+    [Fact]
+    public void KeepsFullNamesWithinALongerLimit()
+    {
+        var result = Generate(LongNames, new PawnGeneratorOptions { MaxNameLength = 63 });
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.IsError);
+        Assert.Contains("stock bool:NetworkInterfaceConfigurationValue_encode(", Module(result), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ShortensWithinAShorterLimit()
+    {
+        var result = Generate(LongNames, new PawnGeneratorOptions { MaxNameLength = 20, ShortenNames = true });
+
+        Assert.DoesNotContain(result.Diagnostics, d => d.IsError);
+        Assert.All(Symbols().Matches(Module(result)), m =>
+        {
+            var name = m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
+            Assert.True(name.Length <= 20, $"'{name}' is longer than 20 characters");
+        });
+    }
+
+    [Fact]
+    public void RejectsALimitTooShortToShortenInto()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            Generate(LongNames, new PawnGeneratorOptions { MaxNameLength = PawnGenerator.MinMaxNameLength - 1 }));
     }
 }
