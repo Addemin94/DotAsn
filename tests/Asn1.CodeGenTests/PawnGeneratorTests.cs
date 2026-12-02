@@ -311,4 +311,44 @@ public partial class PawnGeneratorTests
         Assert.Contains("native uper_get_whole_number(stream, &value, lower, upper);", core, StringComparison.Ordinal);
         Assert.Equal(6, Regex.Count(core, @"^native ", RegexOptions.Multiline));
     }
+
+    [Fact]
+    public void LeavesOutTheCoreWhenTheHostProvidesItButStillIncludesIt()
+    {
+        var result = PawnGenerator.Generate(
+            Asn1Compilation.Create([new SourceText("test.asn", """
+                M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+                Reading ::= SEQUENCE { value INTEGER (0..1000) }
+                END
+                """)]),
+            new PawnGeneratorOptions { Encoding = PawnEncoding.Uper, IncludeCore = false });
+
+        Assert.DoesNotContain(result.Files, f => f.Path == PawnGenerator.UperCoreFileName);
+        var module = Assert.Single(result.Files, f => f.Path == "M.inc").Content;
+        Assert.Contains($"#include \"{PawnGenerator.UperCoreFileName}\"", module, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ListsTheTypesEachTypeUsesInTheManifest()
+    {
+        var result = Generate("""
+            M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+            Limits  ::= SEQUENCE { low INTEGER (0..100), high INTEGER (0..100) }
+            Level   ::= ENUMERATED { low, high }
+            Alarm   ::= SEQUENCE { level Level, limits Limits, history SEQUENCE (SIZE (1..2)) OF Limits }
+            Reading ::= SEQUENCE { value INTEGER (0..1000) }
+            END
+            """);
+
+        using var manifest = JsonDocument.Parse(result.Files.Single(f => f.Path == PawnGenerator.ManifestFileName).Content);
+        var types = manifest.RootElement.GetProperty("types");
+        string[] Uses(string type) => [.. types.EnumerateObject().Single(t => t.Name.EndsWith(type, StringComparison.Ordinal))
+            .Value.GetProperty("uses").EnumerateArray().Select(u => u.GetString()!)];
+
+        var alarmUses = Uses("Alarm");
+        Assert.Equal(2, alarmUses.Length);
+        Assert.Contains(alarmUses, u => u.EndsWith("Limits", StringComparison.Ordinal));
+        Assert.Empty(Uses("Reading"));
+        Assert.Empty(Uses("Limits"));
+    }
 }

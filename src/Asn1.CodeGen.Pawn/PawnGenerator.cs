@@ -2,8 +2,8 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
-using Asn1.Diagnostics;
 using Asn1.Constraints;
+using Asn1.Diagnostics;
 using Asn1.Runtime;
 using Asn1.Runtime.Per;
 using Asn1.Semantics;
@@ -31,6 +31,13 @@ public sealed record PawnGeneratorOptions
 
     /// <summary>Also emit <see cref="PawnGenerator.ManifestFileName"/>, a JSON description of every value layout.</summary>
     public bool GenerateLayoutManifest { get; init; } = true;
+
+    /// <summary>
+    /// Also write the core library, <see cref="PawnGenerator.CoreFileName"/> or <see cref="PawnGenerator.UperCoreFileName"/>.
+    /// False when the host already provides it on the include path, for example as the declaration of its natives.
+    /// The generated modules include it either way.
+    /// </summary>
+    public bool IncludeCore { get; init; } = true;
 }
 
 /// <summary>A generated file.</summary>
@@ -107,8 +114,13 @@ public sealed class PawnGenerator
             }
         }
 
-        var core = g._options.Encoding == PawnEncoding.Uper ? UperCoreFileName : CoreFileName;
-        var files = new List<PawnFile> { new(core, Core(g._options.Encoding)) };
+        var files = new List<PawnFile>();
+        if (g._options.IncludeCore)
+        {
+            var core = g._options.Encoding == PawnEncoding.Uper ? UperCoreFileName : CoreFileName;
+            files.Add(new PawnFile(core, Core(g._options.Encoding)));
+        }
+
         files.AddRange(modules.Select(g.EmitModule));
         if (g._options.GenerateLayoutManifest)
         {

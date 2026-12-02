@@ -18,6 +18,11 @@ This writes:
   per type;
 * `dotasn_oer.inc`, the OER core the module files include;
 * `dotasn-pawn-layout.json`, the layouts as JSON, for tools and tests (`--no-manifest` leaves it out).
+  Each type lists the types it uses in `uses`, directly and by ASN.1 name,
+  so a tool can tell which types a set of types depends on without parsing ASN.1.
+
+`--no-core` leaves out the core file. The module files still include it, so it must be on the include path,
+for example when a host declares the natives of the UPER core itself and ships the file with them.
 
 Types outside the Pawn subset are reported as ASN7002 and left out. The subset is listed in the ADR.
 

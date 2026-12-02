@@ -34,6 +34,13 @@ internal static class PawnManifest
                     json.WriteString("encode", entry.EncodeName);
                     json.WriteString("decode", entry.DecodeName);
                     json.WriteNumber("cells", entry.Layout!.Cells);
+                    json.WriteStartArray("uses");
+                    foreach (var used in Uses(entry.Layout!))
+                    {
+                        json.WriteStringValue(used);
+                    }
+
+                    json.WriteEndArray();
                     json.WritePropertyName("layout");
                     Layout(json, entry.Layout!);
                     json.WriteEndObject();
@@ -45,6 +52,41 @@ internal static class PawnManifest
         }
 
         return Encoding.UTF8.GetString(stream.ToArray()) + "\n";
+    }
+
+    /// <summary>The types a layout refers to directly, by their ASN.1 names, each once and in name order.</summary>
+    private static SortedSet<string> Uses(PawnLayout layout)
+    {
+        var used = new SortedSet<string>(StringComparer.Ordinal);
+        Collect(layout);
+        return used;
+
+        void Collect(PawnLayout node)
+        {
+            switch (node)
+            {
+                case ReferenceLayout reference:
+                    used.Add(reference.Target.AsnName);
+                    break;
+                case SequenceLayout sequence:
+                    foreach (var field in sequence.Fields)
+                    {
+                        Collect(field.Layout);
+                    }
+
+                    break;
+                case ChoiceLayout choice:
+                    foreach (var alternative in choice.Alternatives)
+                    {
+                        Collect(alternative.Layout);
+                    }
+
+                    break;
+                case SequenceOfLayout sequenceOf:
+                    Collect(sequenceOf.Element);
+                    break;
+            }
+        }
     }
 
     private static void Layout(Utf8JsonWriter json, PawnLayout layout)
