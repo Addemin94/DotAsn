@@ -1,0 +1,268 @@
+{
+  "description": "The reference UPER core's own cases: operations on a stream, and the type and value whose UPER encoding they give. scripts/pawn_uper_core_test.py checks the bytes against DotAsn's UPER encoder, then runs the operations on the C core alone.",
+  "spec": "test-vectors/pawn/uper_core.asn",
+  "cases": [
+    {
+      "type": "PawnUperCore.OneBit",
+      "value": true,
+      "ops": [
+        [
+          "bits",
+          1,
+          1
+        ]
+      ],
+      "hex": "80"
+    },
+    {
+      "type": "PawnUperCore.ThreeBits",
+      "value": 5,
+      "ops": [
+        [
+          "bits",
+          5,
+          3
+        ]
+      ],
+      "hex": "a0"
+    },
+    {
+      "type": "PawnUperCore.SevenBits",
+      "value": 127,
+      "ops": [
+        [
+          "bits",
+          127,
+          7
+        ]
+      ],
+      "hex": "fe"
+    },
+    {
+      "type": "PawnUperCore.NoBits",
+      "value": 5,
+      "ops": [
+        [
+          "bits",
+          0,
+          0
+        ]
+      ],
+      "hex": ""
+    },
+    {
+      "type": "PawnUperCore.Nothing",
+      "value": null,
+      "ops": [],
+      "hex": ""
+    },
+    {
+      "type": "PawnUperCore.AcrossOctets",
+      "value": {
+        "a": 5,
+        "b": 1000,
+        "c": 17
+      },
+      "ops": [
+        [
+          "bits",
+          5,
+          3
+        ],
+        [
+          "bits",
+          1000,
+          10
+        ],
+        [
+          "bits",
+          17,
+          5
+        ]
+      ],
+      "hex": "bf4440"
+    },
+    {
+      "type": "PawnUperCore.FullCell",
+      "value": 4294967295,
+      "ops": [
+        [
+          "bits",
+          4294967295,
+          32
+        ]
+      ],
+      "hex": "ffffffff"
+    },
+    {
+      "type": "PawnUperCore.FullCellShifted",
+      "value": {
+        "flag": true,
+        "value": 2864434397
+      },
+      "ops": [
+        [
+          "bits",
+          1,
+          1
+        ],
+        [
+          "bits",
+          2864434397,
+          32
+        ]
+      ],
+      "hex": "d55de66e80"
+    },
+    {
+      "type": "PawnUperCore.ThreeOctets",
+      "value": "0a0b0c",
+      "ops": [
+        [
+          "octets",
+          "0a0b0c"
+        ]
+      ],
+      "hex": "0a0b0c"
+    },
+    {
+      "type": "PawnUperCore.OctetsShifted",
+      "value": {
+        "a": 3,
+        "o": "ff01"
+      },
+      "ops": [
+        [
+          "bits",
+          3,
+          3
+        ],
+        [
+          "octets",
+          "ff01"
+        ]
+      ],
+      "hex": "7fe020"
+    },
+    {
+      "type": "PawnUperCore.TwelveBits",
+      "value": {
+        "high": 2748,
+        "low": 13
+      },
+      "ops": [
+        [
+          "bits",
+          2748,
+          12
+        ],
+        [
+          "bits",
+          13,
+          4
+        ]
+      ],
+      "hex": "abcd"
+    },
+    {
+      "type": "PawnUperCore.SignedRange",
+      "value": 5,
+      "ops": [
+        [
+          "whole",
+          5,
+          -10,
+          20
+        ]
+      ],
+      "hex": "78"
+    },
+    {
+      "type": "PawnUperCore.SignedRange",
+      "value": -10,
+      "ops": [
+        [
+          "whole",
+          -10,
+          -10,
+          20
+        ]
+      ],
+      "hex": "00"
+    },
+    {
+      "type": "PawnUperCore.UnsignedFullRange",
+      "value": 4294967295,
+      "ops": [
+        [
+          "whole",
+          4294967295,
+          1,
+          4294967295
+        ]
+      ],
+      "hex": "fffffffe"
+    },
+    {
+      "type": "PawnUperCore.SignedFullRange",
+      "value": -2147483648,
+      "ops": [
+        [
+          "whole",
+          -2147483648,
+          -2147483648,
+          2147483647
+        ]
+      ],
+      "hex": "00000000"
+    },
+    {
+      "type": "PawnUperCore.UpperHalf",
+      "value": 3000000000,
+      "ops": [
+        [
+          "whole",
+          3000000000,
+          2147483648,
+          4294967295
+        ]
+      ],
+      "hex": "65a0bc00"
+    },
+    {
+      "type": "PawnUperCore.WholeNumbers",
+      "value": {
+        "flag": true,
+        "level": 20,
+        "fixed": 7,
+        "count": 355
+      },
+      "ops": [
+        [
+          "bits",
+          1,
+          1
+        ],
+        [
+          "whole",
+          20,
+          -10,
+          20
+        ],
+        [
+          "whole",
+          7,
+          7,
+          7
+        ],
+        [
+          "whole",
+          355,
+          100,
+          355
+        ]
+      ],
+      "hex": "fbfc"
+    }
+  ]
+}

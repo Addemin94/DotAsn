@@ -180,4 +180,135 @@ public partial class PawnGeneratorTests
         Assert.Contains("stock bool:oer_put_length(", core, StringComparison.Ordinal);
         Assert.Contains("stock bool:oer_skip_extensions(", core, StringComparison.Ordinal);
     }
+
+    // ------------------------------------------------------------------ UPER
+
+    private static readonly PawnGeneratorOptions s_uper = new() { Encoding = PawnEncoding.Uper };
+
+    private static PawnGenerationResult GenerateUper(string asn) =>
+        PawnGenerator.Generate(Asn1Compilation.Create([new SourceText("test.asn", asn)]), s_uper);
+
+    private static string UperModule(PawnGenerationResult result) =>
+        Assert.Single(result.Files, f => f.Path is not (PawnGenerator.UperCoreFileName or PawnGenerator.ManifestFileName)).Content;
+
+    [Theory]
+    [MemberData(nameof(Specs))]
+    public void GeneratesUperForEveryModuleDeterministicallyWithinPawnNameLimits(string spec)
+    {
+        var compilation = Asn1Compilation.Create([new SourceText(spec, File.ReadAllText(Path.Combine(GeneratedAssembly.Root, spec)))]);
+        var first = PawnGenerator.Generate(compilation, s_uper);
+        var second = PawnGenerator.Generate(compilation, s_uper);
+
+        Assert.Equal(first.Files.Select(f => f.Content), second.Files.Select(f => f.Content));
+        Assert.Single(first.Files, f => f.Path == PawnGenerator.UperCoreFileName);
+        Assert.DoesNotContain(first.Files, f => f.Path == PawnGenerator.CoreFileName);
+        Assert.All(first.Files.Where(f => f.Path.EndsWith(".inc", StringComparison.Ordinal) && f.Path != PawnGenerator.UperCoreFileName),
+            f => Assert.DoesNotContain("oer_", f.Content, StringComparison.Ordinal));
+
+        var symbols = first.Files.Where(f => f.Path.EndsWith(".inc", StringComparison.Ordinal) && f.Path != PawnGenerator.UperCoreFileName)
+            .SelectMany(f => Symbols().Matches(f.Content))
+            .Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value)
+            .ToList();
+        Assert.All(symbols, s => Assert.True(s.Length <= 31, $"'{s}' is longer than Pawn's 31 characters"));
+
+        using var manifest = JsonDocument.Parse(first.Files.Single(f => f.Path == PawnGenerator.ManifestFileName).Content);
+        Assert.Equal("UPER", manifest.RootElement.GetProperty("encoding").GetString());
+    }
+
+    [Fact]
+    public void EncodesAConstrainedIntegerWithOneNativeCallThatChecksItsRange()
+    {
+        var module = UperModule(GenerateUper("""
+            M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+            Level ::= INTEGER (-10..20)
+            END
+            """));
+
+        Assert.Contains("stock bool:Level_encode(stream, const value[], base = 0)", module, StringComparison.Ordinal);
+        Assert.Contains("if (uper_put_whole_number(stream, value[base], -10, 20) != UPER_OK) { return false; }", module, StringComparison.Ordinal);
+        Assert.Contains("if (uper_get_whole_number(stream, value[base], -10, 20) != UPER_OK) { return false; }", module, StringComparison.Ordinal);
+        Assert.DoesNotContain("uper_unsigned_less_or_equal", module, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NumbersChoiceAlternativesInCanonicalTagOrder()
+    {
+        var module = UperModule(GenerateUper("""
+            M DEFINITIONS ::= BEGIN
+            Pick ::= CHOICE {
+                late  [2] INTEGER (0..1),
+                early [0] BOOLEAN
+            }
+            END
+            """));
+
+        // 'late' is defined first, index cell 0, but its tag sorts second, so it is sent as index 1.
+        Assert.Matches(@"case 0: \{\n\s+if \(uper_put_bits\(stream, 1, 1\)", module);
+        Assert.Matches(@"case 1: \{\n\s+if \(uper_put_bits\(stream, 0, 1\)", module);
+    }
+
+    [Fact]
+    public void SendsAnExtensionBitBeforeTheIndexOfAnExtensibleEnumeration()
+    {
+        var module = UperModule(GenerateUper("""
+            M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+            Mode ::= ENUMERATED { off(0), on(5), ..., boost(9) }
+            END
+            """));
+
+        Assert.Matches(@"case 5: \{\n\s+if \(uper_put_bits\(stream, 1, 2\)", module);
+        Assert.Contains("if (!uper_put_small(stream, 0)) { return false; }", module, StringComparison.Ordinal);
+        Assert.Contains("case 0: { value[base] = 9; }", module, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EncodesAPermittedAlphabetByIndexWhenItsCodesDoNotFitTheBits()
+    {
+        var module = UperModule(GenerateUper("""
+            M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+            Digits ::= NumericString (SIZE (1..8))
+            END
+            """));
+
+        // NumericString has 11 characters, so 4 bits, and '9' (57) needs an index.
+        Assert.Contains("if (uper_put_whole_number(stream, length0, 1, 8) != UPER_OK) { return false; }", module, StringComparison.Ordinal);
+        Assert.Contains("else if ((character2 >= 48) && (character2 <= 57)) { code3 = character2 - 47; }", module, StringComparison.Ordinal);
+        Assert.Contains("if (uper_put_bits(stream, code3, 4) != UPER_OK) { return false; }", module, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void InlinesSimpleTypesAndEncodesAnIndexValuedEnumerationAsAWholeNumber()
+    {
+        var module = UperModule(GenerateUper("""
+            M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+            Celsius ::= INTEGER (-128..127)
+            Severity ::= ENUMERATED { warning (0), critical (1) }
+            Alarm ::= SEQUENCE {
+                severity Severity,
+                reading  Celsius
+            }
+            END
+            """));
+
+        Assert.Contains("if (uper_put_whole_number(stream, value[base], 0, 1) != UPER_OK) { return false; }", module, StringComparison.Ordinal);
+        Assert.Contains("if (uper_put_whole_number(stream, value[base + 1], -128, 127) != UPER_OK) { return false; }", module, StringComparison.Ordinal);
+        Assert.Contains("if (uper_get_whole_number(stream, value[base], 0, 1) != UPER_OK) { return false; }", module, StringComparison.Ordinal);
+        Assert.DoesNotContain("Severity_encode(stream, value", module, StringComparison.Ordinal);
+        Assert.DoesNotContain("Celsius_encode(stream, value", module, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ShipsTheUperNativeApi()
+    {
+        var core = PawnGenerator.Core(PawnEncoding.Uper);
+        Assert.Contains("#define _dotasn_uper_included", core, StringComparison.Ordinal);
+        Assert.Contains("const UPER_OK = 0;", core, StringComparison.Ordinal);
+        Assert.Contains("native uper_put_bits(stream, value, bit_count);", core, StringComparison.Ordinal);
+        Assert.Contains("native uper_get_bits(stream, &value, bit_count);", core, StringComparison.Ordinal);
+        Assert.Contains("native uper_put_octets(stream, const data[], byte_offset, count);", core, StringComparison.Ordinal);
+        Assert.Contains("native uper_get_octets(stream, data[], byte_offset, count);", core, StringComparison.Ordinal);
+        Assert.Contains("native uper_put_whole_number(stream, value, lower, upper);", core, StringComparison.Ordinal);
+        Assert.Contains("native uper_get_whole_number(stream, &value, lower, upper);", core, StringComparison.Ordinal);
+        Assert.Equal(6, Regex.Count(core, @"^native ", RegexOptions.Multiline));
+    }
 }

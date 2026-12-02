@@ -3,14 +3,29 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using Asn1.Diagnostics;
+using Asn1.Constraints;
 using Asn1.Runtime;
+using Asn1.Runtime.Per;
 using Asn1.Semantics;
 
 namespace Asn1.CodeGen.Pawn;
 
+/// <summary>The encoding rules the generated encoders and decoders use.</summary>
+public enum PawnEncoding
+{
+    /// <summary>Canonical OER (X.696), over packed byte arrays, with the core written in Pawn.</summary>
+    Coer,
+
+    /// <summary>Unaligned PER (X.691), over stream handles, with the bit packing done by the host's natives.</summary>
+    Uper,
+}
+
 /// <summary>Options for <see cref="PawnGenerator"/>.</summary>
 public sealed record PawnGeneratorOptions
 {
+    /// <summary>The encoding rules of the generated code.</summary>
+    public PawnEncoding Encoding { get; init; } = PawnEncoding.Coer;
+
     /// <summary>Restrict generation to these modules (null: all).</summary>
     public IReadOnlySet<string>? Modules { get; init; }
 
@@ -43,8 +58,11 @@ public sealed class PawnGenerator
     /// <summary>The generator version recorded in generated files.</summary>
     public static readonly string Version = typeof(PawnGenerator).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
-    /// <summary>The OER core every generated file includes.</summary>
+    /// <summary>The OER core every generated COER file includes.</summary>
     public const string CoreFileName = "dotasn_oer.inc";
+
+    /// <summary>The UPER native API and helpers every generated UPER file includes.</summary>
+    public const string UperCoreFileName = "dotasn_uper.inc";
 
     /// <summary>The JSON description of the generated value layouts.</summary>
     public const string ManifestFileName = "dotasn-pawn-layout.json";
@@ -89,22 +107,25 @@ public sealed class PawnGenerator
             }
         }
 
-        var files = new List<PawnFile> { new(CoreFileName, Core()) };
+        var core = g._options.Encoding == PawnEncoding.Uper ? UperCoreFileName : CoreFileName;
+        var files = new List<PawnFile> { new(core, Core(g._options.Encoding)) };
         files.AddRange(modules.Select(g.EmitModule));
         if (g._options.GenerateLayoutManifest)
         {
-            files.Add(new PawnFile(ManifestFileName, PawnManifest.Write(modules, g._entries, Version)));
+            files.Add(new PawnFile(ManifestFileName, PawnManifest.Write(modules, g._entries, Version, g._options.Encoding)));
         }
 
         return new PawnGenerationResult([.. files], [.. DiagnosticOrdering.Sort(g._diagnostics)]);
     }
 
-    /// <summary>The OER core library, the same for every generation.</summary>
-    /// <returns>The content of <see cref="CoreFileName"/>.</returns>
-    public static string Core()
+    /// <summary>The core library of an encoding, the same for every generation.</summary>
+    /// <param name="encoding">The encoding rules.</param>
+    /// <returns>The content of <see cref="CoreFileName"/> or <see cref="UperCoreFileName"/>.</returns>
+    public static string Core(PawnEncoding encoding = PawnEncoding.Coer)
     {
-        using var stream = typeof(PawnGenerator).Assembly.GetManifestResourceStream(CoreFileName)
-            ?? throw new InvalidOperationException($"missing resource {CoreFileName}");
+        var name = encoding == PawnEncoding.Uper ? UperCoreFileName : CoreFileName;
+        using var stream = typeof(PawnGenerator).Assembly.GetManifestResourceStream(name)
+            ?? throw new InvalidOperationException($"missing resource {name}");
         using var reader = new StreamReader(stream, Encoding.UTF8);
         return reader.ReadToEnd();
     }
@@ -272,6 +293,7 @@ public sealed class PawnGenerator
             layout = new IntegerLayout(octets > 0 ? IntegerForm.SignedFixed : IntegerForm.SignedVariable, octets, lower, upper);
         }
 
+        layout = new IntegerLayout(layout.Form, layout.Octets, lower, upper) { PerValues = PerVisibleConstraints.Integer(type.Constraints) };
         var fitsCell = layout.IsSigned
             ? (lower is null || lower >= int.MinValue) && (upper is null || upper <= int.MaxValue)
             : upper is null || upper <= uint.MaxValue;
@@ -293,7 +315,7 @@ public sealed class PawnGenerator
                 throw new UnsupportedException($"the ENUMERATED value {item.Value} does not fit a 32-bit cell");
             }
 
-            items.Add(new EnumeratedItem(item.Name, (long)item.Value));
+            items.Add(new EnumeratedItem(item.Name, (long)item.Value, item.IsExtension));
         }
 
         return new EnumeratedLayout(items, type.IsExtensible);
@@ -324,7 +346,7 @@ public sealed class PawnGenerator
         }
 
         var (minimum, maximum, isFixed) = Sizes(type);
-        return new StringLayout(kind, minimum, maximum, isFixed);
+        return new StringLayout(kind, minimum, maximum, isFixed) { PerSizes = PerVisibleConstraints.Size(type.Constraints) };
     }
 
     private static StringLayout BuildCharacterString(AsnType type)
@@ -334,7 +356,11 @@ public sealed class PawnGenerator
             case CharacterStringKind.IA5 or CharacterStringKind.Visible or CharacterStringKind.Numeric or CharacterStringKind.Printable:
                 {
                     var (minimum, maximum, isFixed) = Sizes(type);
-                    return new StringLayout(StringKind.KnownMultiplierCharacters, minimum, maximum, isFixed);
+                    return new StringLayout(StringKind.KnownMultiplierCharacters, minimum, maximum, isFixed)
+                    {
+                        PerSizes = PerVisibleConstraints.Size(type.Constraints),
+                        Alphabet = Alphabet(type),
+                    };
                 }
 
             case CharacterStringKind.Utf8:
@@ -346,6 +372,20 @@ public sealed class PawnGenerator
             default:
                 throw new UnsupportedException($"{type.StringKind} strings are not supported in Pawn");
         }
+    }
+
+    /// <summary>The effective permitted alphabet of a known-multiplier string (X.691 30.5): repertoire and PER-visible FROM.</summary>
+    private static PawnAlphabet Alphabet(AsnType type)
+    {
+        var repertoire = IntegerSet.Empty;
+        foreach (var code in CharacterRepertoire.SmallAlphabet(type.StringKind) ?? [])
+        {
+            repertoire = repertoire.Union(IntegerSet.Single(code));
+        }
+
+        var visible = PerVisibleConstraints.Alphabet(type.Constraints);
+        var characters = visible is null ? repertoire : visible.Intersect(repertoire);
+        return new PawnAlphabet([.. characters.Intervals.Select(i => ((long)i.Min!.Value, (long)i.Max!.Value))]);
     }
 
     private SequenceLayout BuildSequence(AsnType type)
@@ -415,14 +455,14 @@ public sealed class PawnGenerator
             throw new UnsupportedException("a CHOICE needs at least one root alternative");
         }
 
-        return new ChoiceLayout(alternatives);
+        return new ChoiceLayout(alternatives, type.IsExtensible);
     }
 
     private SequenceOfLayout BuildSequenceOf(AsnType type)
     {
         var (minimum, maximum, _) = Sizes(type);
         var element = Build(type.ElementType ?? throw new UnsupportedException("SEQUENCE OF without an element type"));
-        var layout = new SequenceOfLayout(minimum, maximum, element);
+        var layout = new SequenceOfLayout(minimum, maximum, element) { PerSizes = PerVisibleConstraints.Size(type.Constraints) };
         if (layout.Cells > 65535)
         {
             throw new UnsupportedException($"{layout.Cells} cells are too many for a script's memory");
@@ -437,7 +477,11 @@ public sealed class PawnGenerator
     {
         var w = new PawnWriter();
         w.Line($"/* Generated by DotAsn {Version} from the ASN.1 module {module.Name}. Do not edit. */");
-        w.Line("/* Canonical OER (COER) encoders and decoders over value layouts, see " + CoreFileName + ". */");
+        var uper = _options.Encoding == PawnEncoding.Uper;
+        var core = uper ? UperCoreFileName : CoreFileName;
+        w.Line(uper
+            ? "/* Unaligned PER (UPER) encoders and decoders over value layouts, through the natives of " + core + ". */"
+            : "/* Canonical OER (COER) encoders and decoders over value layouts, see " + core + ". */");
         w.Line();
         var guard = "_" + Sanitize(module.Name) + "_included";
         w.Line($"#if defined {guard}");
@@ -445,7 +489,7 @@ public sealed class PawnGenerator
         w.Line("#endif");
         w.Line($"#define {guard}");
         w.Line();
-        w.Line($"#include \"{CoreFileName}\"");
+        w.Line($"#include \"{core}\"");
         foreach (var other in ReferencedModules(module))
         {
             w.Line($"#include \"{FileName(other)}\"");
@@ -463,9 +507,18 @@ public sealed class PawnGenerator
             w.Line();
             new PawnConstantsEmitter(w, Allocate).Emit(entry);
             w.Line();
-            new PawnCodeEmitter(w).EmitEncode(entry);
-            w.Line();
-            new PawnCodeEmitter(w).EmitDecode(entry);
+            if (uper)
+            {
+                new PawnUperEmitter(w).EmitEncode(entry);
+                w.Line();
+                new PawnUperEmitter(w).EmitDecode(entry);
+            }
+            else
+            {
+                new PawnCodeEmitter(w).EmitEncode(entry);
+                w.Line();
+                new PawnCodeEmitter(w).EmitDecode(entry);
+            }
         }
 
         return new PawnFile(FileName(module), w.ToString());

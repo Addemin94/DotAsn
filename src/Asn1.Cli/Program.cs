@@ -263,7 +263,9 @@ internal static class Program
         var output = new Option<string?>("--output", "-o") { Description = "Output directory (default: ./generated)." };
         var modules = new Option<string[]>("--modules") { Description = "Only generate these modules.", AllowMultipleArgumentsPerToken = true };
         var noManifest = new Option<bool>("--no-manifest") { Description = "Do not emit the JSON description of the value layouts." };
-        var cmd = new Command("generate-pawn", "Generate Pawn value layouts with canonical OER (COER) encoders and decoders.") { paths, output, modules, noManifest };
+        var encoding = new Option<string>("--encoding") { Description = "The encoding rules: coer (default), or uper through a host's natives.", DefaultValueFactory = _ => "coer" };
+        encoding.AcceptOnlyFromAmong("coer", "uper");
+        var cmd = new Command("generate-pawn", "Generate Pawn value layouts with canonical OER (COER) or unaligned PER (UPER) encoders and decoders.") { paths, output, modules, noManifest, encoding };
         return Wrap(cmd, async (p, ct) =>
         {
             var diagnostics = new List<Diagnostic>();
@@ -283,6 +285,7 @@ internal static class Program
             {
                 Modules = p.GetValue(modules) is { Length: > 0 } m ? m.SelectMany(x => x.Split(',')).ToHashSet(StringComparer.Ordinal) : null,
                 GenerateLayoutManifest = !p.GetValue(noManifest),
+                Encoding = p.GetValue(encoding) == "uper" ? PawnEncoding.Uper : PawnEncoding.Coer,
             };
             var result = PawnGenerator.Generate(compilation, options);
             diagnostics.AddRange(result.Diagnostics);

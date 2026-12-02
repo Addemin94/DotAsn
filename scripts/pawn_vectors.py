@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
-"""Run the OER known-answer vectors through the generated Pawn encoders and decoders.
+"""Run the OER or UPER known-answer vectors through the generated Pawn encoders and decoders.
 
-For every vector file in test-vectors/oer/*.json this generates Pawn for the file's specifications
-(asn1 generate-pawn), fills each case's value layout from its JSON value with the help of the layout manifest,
-writes one Pawn program that encodes and decodes every case, compiles it with pawncc and runs it on the host.
+For every vector file in test-vectors/oer/*.json, or test-vectors/uper/*.json with --encoding uper, this generates
+Pawn for the file's specifications (asn1 generate-pawn), fills each case's value layout from its JSON value with the
+help of the layout manifest, writes one Pawn program that encodes and decodes every case, compiles it with pawncc
+and runs it on the host.
 
-- Encoding must give the vector's bytes exactly (COER).
+- Encoding must give the vector's bytes exactly (COER, or UPER completed to whole octets).
+  An empty UPER encoding is no octets, as asn1scc and asn1tools send it.
 - Decoding the vector's bytes must consume all of them and give the layout of the decoded value.
+  A UPER decoder may leave the zero padding of the last octet.
+
+With --encoding uper the host runner provides the natives of dotasn_uper.inc over the reference core,
+scripts/pawn_uper_core.c, which scripts/pawn_uper_core_test.py tests on its own.
 
 Cases are skipped when their type is not generated (outside the Pawn subset), or their value does not fit a layout,
 such as an integer beyond 32 bits. A value with extension additions, which a layout does not hold, is only decoded,
 ignoring the additions. For the asn1tools deviations listed in test-vectors/deviations.json the expected bytes are
 DotAsn's own COER encoding of the value, as in the C# interoperability tests.
 
-usage: python3 scripts/pawn_vectors.py --pawncc PATH --pawn-source DIR [vector-file ...]
+usage: python3 scripts/pawn_vectors.py --pawncc PATH --pawn-source DIR [--encoding uper] [vector-file ...]
 
 --pawn-source is a Pawn 4 source tree (amx/, linux/, include/), for the host runner and console.inc.
 """
@@ -151,6 +157,71 @@ def array_literal(values, indent):
     return "[\n" + ",\n".join(indent + "    " + row for row in rows) + "\n" + indent + "]"
 
 
+UPER_TEST_NATIVES = [
+    "native uper_test_writer();",
+    "native uper_test_reader(const data{}, length);",
+    "native uper_test_bytes(stream, data{});",
+    "native uper_test_consumed(stream);",
+    "native uper_test_free(stream);",
+]
+
+
+def uper_program(includes, cases):
+    """The UPER variant of pawn_program: encoders and decoders work on streams of the host runner."""
+    lines = ["#include <console>"]
+    lines += [f'#include "{include}"' for include in includes]
+    lines += [""] + UPER_TEST_NATIVES + [
+        "",
+        "print_hex(const buffer{}, count) {",
+        "    for (new index = 0; index < count; index++) {",
+        '        printf("%02x", buffer{index});',
+        "    }",
+        "}",
+        "",
+        "main() {",
+        "    new buffer{4096};",
+    ]
+    for case in cases:
+        cells = max(case["cells"], 1)
+        if case.get("encode_cells") is not None:
+            initial = array_literal([cell_literal(c) for c in case["encode_cells"]], "        ")
+            lines += [
+                "    {",
+                f"        new value[{cells}] = {initial};",
+                "        new stream = uper_test_writer();",
+                f"        new ok = {case['encode']}(stream, value) ? 1 : 0;",
+                "        new count = ok ? uper_test_bytes(stream, buffer) : 0;",
+                "        uper_test_free(stream);",
+                f'        printf("E {case["id"]} %d ", ok);',
+                "        print_hex(buffer, count);",
+                '        printf("\\n");',
+                "    }",
+            ]
+        if case.get("decode_cells") is not None:
+            data = case["bytes"]
+            literal = array_literal([str(b) for b in data] if data else ["0"], "        ")
+            lines += [
+                "    {",
+                f"        new input[{max(len(data), 1)}] = {literal};",
+                f"        for (new index = 0; index < {len(data)}; index++) {{",
+                "            buffer{index} = input[index];",
+                "        }",
+                f"        new value[{cells}];",
+                f"        new stream = uper_test_reader(buffer, {len(data)});",
+                f"        new ok = {case['decode']}(stream, value) ? 1 : 0;",
+                "        new consumed = uper_test_consumed(stream);",
+                "        uper_test_free(stream);",
+                f'        printf("D {case["id"]} %d %d", ok, consumed);',
+                f"        for (new index = 0; index < {case['cells']}; index++) {{",
+                '            printf(" %d", value[index]);',
+                "        }",
+                '        printf("\\n");',
+                "    }",
+            ]
+    lines += ["}", ""]
+    return "\n".join(lines)
+
+
 def pawn_program(includes, cases):
     lines = ["#include <console>"]
     lines += [f'#include "{include}"' for include in includes]
@@ -203,30 +274,37 @@ def pawn_program(includes, cases):
     return "\n".join(lines)
 
 
-def build_runner(pawn_source, work):
+def build_runner(pawn_source, work, encoding):
     runner = os.path.join(work, "pawn_runner")
     amx = os.path.join(pawn_source, "amx")
     linux = os.path.join(pawn_source, "linux")
-    sources = [os.path.join(ROOT, "scripts", "pawn_runner.c")]
+    scripts = os.path.join(ROOT, "scripts")
+    sources = [os.path.join(scripts, "pawn_runner.c")]
     sources += [os.path.join(amx, name) for name in ("amx.c", "amxaux.c", "amxcons.c", "amxcore.c")]
     sources += [os.path.join(linux, "getch.c")]
+    defines = []
+    if encoding == "uper":
+        sources += [os.path.join(scripts, "pawn_uper_natives.c"), os.path.join(scripts, "pawn_uper_core.c")]
+        defines = ["-DDOTASN_UPER", f"-I{scripts}"]
     subprocess.run(
         ["gcc", "-O1", "-w", f"-I{amx}", f"-I{linux}", "-DHAVE_STDINT_H", "-DPAWN_CELL_SIZE=32",
-         "-DAMX_ANSIONLY", "-DAMX_NODYNALOAD", "-o", runner] + sources,
+         "-DAMX_ANSIONLY", "-DAMX_NODYNALOAD"] + defines + ["-o", runner] + sources,
         check=True,
     )
     return runner
 
 
-def deviations():
+def deviations(encoding):
     listed = json.load(open(os.path.join(ROOT, "test-vectors", "deviations.json")))["deviations"]
-    return {(d["file"], d["type"]) for d in listed if d["codec"] == "oer"}
+    codec = "uper" if encoding == "uper" else "oer"
+    return {(d["file"], d["type"]) for d in listed if d["codec"] == codec}
 
 
-def dotasn_coer(specs, type_name, value):
-    """DotAsn's own COER encoding of a value, as hex."""
+def dotasn_encoding(specs, type_name, value, encoding):
+    """DotAsn's own COER or UPER encoding of a value, as hex."""
     encoded = subprocess.run(
-        ["dotnet", CLI, "encode", "--quiet", "-t", type_name, "-f", "coer", "--value", json.dumps(value)] + specs,
+        ["dotnet", CLI, "encode", "--quiet", "-t", type_name, "-f", "uper" if encoding == "uper" else "coer",
+         "--value", json.dumps(value)] + specs,
         capture_output=True, text=True,
     )
     return encoded.stdout.strip().lower() if encoded.returncode == 0 else None
@@ -235,11 +313,12 @@ def dotasn_coer(specs, type_name, value):
 def run_file(path, args, runner, work):
     vectors = json.load(open(path))
     name = os.path.splitext(os.path.basename(path))[0]
-    deviated = deviations()
+    deviated = deviations(args.encoding)
     out = os.path.join(work, name)
     specs = [os.path.join(ROOT, spec) for spec in vectors["specs"]]
     generated = subprocess.run(
-        ["dotnet", CLI, "generate-pawn", "--quiet", "-o", out] + specs, capture_output=True, text=True
+        ["dotnet", CLI, "generate-pawn", "--quiet", "--encoding", args.encoding, "-o", out] + specs,
+        capture_output=True, text=True,
     )
     if not os.path.exists(os.path.join(out, "dotasn-pawn-layout.json")):
         print(f"{name}: generation failed\n{generated.stdout}{generated.stderr}")
@@ -258,7 +337,7 @@ def run_file(path, args, runner, work):
             continue
         expected = case["hex"].lower()
         if ((name, case["type"]) in deviated) or ((name, "*") in deviated):
-            expected = dotasn_coer(specs, case["type"], case["value"])
+            expected = dotasn_encoding(specs, case["type"], case["value"], args.encoding)
             if expected is None:
                 stats["skipped_value"] += 1
                 continue
@@ -289,7 +368,7 @@ def run_file(path, args, runner, work):
         chunk = cases[start:start + CASES_PER_PROGRAM]
         source = os.path.join(out, f"vectors_{start}.p")
         with open(source, "w") as handle:
-            handle.write(pawn_program(includes, chunk))
+            handle.write((uper_program if args.encoding == "uper" else pawn_program)(includes, chunk))
         program = os.path.join(out, f"vectors_{start}.amx")
         compiled = subprocess.run(
             [args.pawncc, source, f"-i{os.path.join(args.pawn_source, 'include')}", f"-i{out}", "-S65536",
@@ -318,6 +397,9 @@ def run_file(path, args, runner, work):
             else:
                 consumed = int(parts[3])
                 got = [int(p) for p in parts[4:]]
+                if args.encoding == "uper":
+                    # Every octet read, but for the zero padding of the last one.
+                    consumed = (consumed + 7) // 8
                 if parts[2] == "1" and consumed == len(case["bytes"]) and got == case["decode_cells"]:
                     stats["decoded"] += 1
                 else:
@@ -334,12 +416,14 @@ def main():
     parser.add_argument("--pawn-source", required=True, help="a Pawn 4 source tree, for the host runner and console.inc")
     parser.add_argument("--keep", help="keep the generated programs in this directory")
     parser.add_argument("--pawncc-options", default="", help="extra pawncc options, e.g. \"-d0 -O3\"")
-    parser.add_argument("files", nargs="*", help="vector files (default: test-vectors/oer/*.json)")
+    parser.add_argument("--encoding", choices=("coer", "uper"), default="coer", help="the encoding rules (default: coer)")
+    parser.add_argument("files", nargs="*", help="vector files (default: test-vectors/oer/*.json, or uper/ for uper)")
     args = parser.parse_args()
-    files = args.files or sorted(glob.glob(os.path.join(ROOT, "test-vectors", "oer", "*.json")))
+    directory = "uper" if args.encoding == "uper" else "oer"
+    files = args.files or sorted(glob.glob(os.path.join(ROOT, "test-vectors", directory, "*.json")))
     work = args.keep or tempfile.mkdtemp(prefix="pawn_vectors_")
     os.makedirs(work, exist_ok=True)
-    runner = build_runner(args.pawn_source, work)
+    runner = build_runner(args.pawn_source, work, args.encoding)
     total = {}
     for path in files:
         for key, value in run_file(path, args, runner, work).items():

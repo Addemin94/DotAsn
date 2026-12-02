@@ -10,14 +10,14 @@ namespace Asn1.CodeGen.Pawn;
 /// </summary>
 internal static class PawnManifest
 {
-    public static string Write(IEnumerable<ModuleSymbol> modules, IReadOnlyDictionary<TypeAssignmentSymbol, PawnTypeEntry?> entries, string version)
+    public static string Write(IEnumerable<ModuleSymbol> modules, IReadOnlyDictionary<TypeAssignmentSymbol, PawnTypeEntry?> entries, string version, PawnEncoding encoding)
     {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
         {
             json.WriteStartObject();
             json.WriteString("generator", "DotAsn " + version);
-            json.WriteString("encoding", "COER");
+            json.WriteString("encoding", encoding == PawnEncoding.Uper ? "UPER" : "COER");
             json.WriteStartObject("types");
             foreach (var module in modules)
             {

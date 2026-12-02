@@ -1,4 +1,5 @@
 using System.Numerics;
+using Asn1.Runtime.Per;
 using Asn1.Semantics;
 
 namespace Asn1.CodeGen.Pawn;
@@ -36,10 +37,13 @@ internal sealed class IntegerLayout(IntegerForm form, int octets, BigInteger? lo
 
     public bool IsSigned => Form is IntegerForm.SignedFixed or IntegerForm.SignedVariable;
 
+    /// <summary>The PER-visible value constraint, which UPER encodes by.</summary>
+    public EffectiveConstraint PerValues { get; init; } = EffectiveConstraint.None;
+
     public override int Cells => 1;
 }
 
-internal sealed record EnumeratedItem(string Name, long Value);
+internal sealed record EnumeratedItem(string Name, long Value, bool IsExtension = false);
 
 internal sealed class EnumeratedLayout(IReadOnlyList<EnumeratedItem> items, bool isExtensible) : PawnLayout
 {
@@ -81,6 +85,12 @@ internal sealed class StringLayout(StringKind kind, long minimum, long maximum, 
     public bool IsFixed { get; } = isFixed;
 
     public long MaximumOctets => Kind == StringKind.Bits ? (Maximum + 7) / 8 : Maximum;
+
+    /// <summary>The PER-visible size constraint, which UPER encodes by. UTF-8 strings have none.</summary>
+    public EffectiveConstraint PerSizes { get; init; } = EffectiveConstraint.None;
+
+    /// <summary>The effective permitted alphabet of a known-multiplier string, for UPER.</summary>
+    public PawnAlphabet? Alphabet { get; init; }
 
     /// <summary>The cell offset of the content within this layout.</summary>
     public int DataOffset => IsFixed ? 0 : 1;
@@ -130,9 +140,11 @@ internal sealed class SequenceLayout(IReadOnlyList<SequenceField> fields, bool i
 internal sealed record ChoiceAlternative(string Name, int Index, byte TagOctet, PawnLayout Layout);
 
 /// <summary>A CHOICE: the chosen alternative's index in the first cell, then the alternative's value.</summary>
-internal sealed class ChoiceLayout(IReadOnlyList<ChoiceAlternative> alternatives) : PawnLayout
+internal sealed class ChoiceLayout(IReadOnlyList<ChoiceAlternative> alternatives, bool isExtensible = false) : PawnLayout
 {
     public IReadOnlyList<ChoiceAlternative> Alternatives { get; } = alternatives;
+
+    public bool IsExtensible { get; } = isExtensible;
 
     public override int Cells => 1 + Alternatives.Max(a => a.Layout.Cells);
 }
@@ -146,7 +158,47 @@ internal sealed class SequenceOfLayout(long minimum, long maximum, PawnLayout el
 
     public PawnLayout Element { get; } = element;
 
+    /// <summary>The PER-visible size constraint, which UPER encodes by.</summary>
+    public EffectiveConstraint PerSizes { get; init; } = EffectiveConstraint.None;
+
     public override int Cells => 1 + (int)(Maximum * Element.Cells);
+}
+
+/// <summary>
+/// The effective permitted alphabet of a known-multiplier character string (X.691 30.5), for UPER:
+/// each character takes <see cref="Bits"/> bits, its own code when <see cref="Direct"/>, otherwise its index.
+/// </summary>
+internal sealed class PawnAlphabet
+{
+    public PawnAlphabet(IReadOnlyList<(long Min, long Max)> intervals)
+    {
+        Intervals = intervals;
+        long count = 0;
+        var offsets = new List<long>();
+        foreach (var (min, max) in intervals)
+        {
+            offsets.Add(count);
+            count += max - min + 1;
+        }
+
+        Offsets = offsets;
+        Count = count;
+        Bits = Asn1.Runtime.Primitives.IntegerCodec.BitsForRange(count);
+        Direct = intervals.Count == 0 || intervals[^1].Max <= (1L << Bits) - 1;
+    }
+
+    /// <summary>The permitted code points, as sorted, disjoint intervals.</summary>
+    public IReadOnlyList<(long Min, long Max)> Intervals { get; }
+
+    /// <summary>The index of each interval's first character.</summary>
+    public IReadOnlyList<long> Offsets { get; }
+
+    public long Count { get; }
+
+    public int Bits { get; }
+
+    /// <summary>True when a character is encoded as its own code (X.691 30.5.4 a), false as its index.</summary>
+    public bool Direct { get; }
 }
 
 /// <summary>A reference to a generated type: encoded and decoded by calling that type's functions.</summary>

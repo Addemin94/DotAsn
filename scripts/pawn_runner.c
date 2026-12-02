@@ -1,6 +1,7 @@
 /*
  * A minimal host runner for Pawn 4 programs with 32-bit cells, the cell size of small devices.
  * It provides the console and core natives, runs main() and returns its exit code.
+ * Built with DOTASN_UPER defined it also provides the UPER natives of scripts/pawn_uper_natives.c.
  * Built by scripts/pawn_vectors.py from a Pawn 4 source tree.
  */
 #include <stdio.h>
@@ -10,6 +11,9 @@
 
 int AMXEXPORT AMXAPI amx_ConsoleInit(AMX* amx);
 int AMXEXPORT AMXAPI amx_CoreInit(AMX* amx);
+#if defined(DOTASN_UPER)
+int pawn_uper_natives_register(AMX* amx);
+#endif
 
 int main(int argc, char* argv[]) {
     if (argc < 2) {
@@ -25,6 +29,9 @@ int main(int argc, char* argv[]) {
     }
 
     amx_ConsoleInit(&amx);
+#if defined(DOTASN_UPER)
+    pawn_uper_natives_register(&amx);
+#endif
     error = amx_CoreInit(&amx);
     if (error != AMX_ERR_NONE) {
         fprintf(stderr, "natives: %s\n", aux_StrError(error));
