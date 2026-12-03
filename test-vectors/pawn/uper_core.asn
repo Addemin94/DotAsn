@@ -1,0 +1,55 @@
+-- Types whose UPER encodings are plain runs of bits and octets,
+-- so they prove the expected bytes of the reference UPER core's own tests, see uper_core.json.
+PawnUperCore DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+
+OneBit ::= BOOLEAN
+
+ThreeBits ::= INTEGER (0..7)
+
+SevenBits ::= INTEGER (0..127)
+
+NoBits ::= INTEGER (5..5)
+
+Nothing ::= NULL
+
+AcrossOctets ::= SEQUENCE {
+    a INTEGER (0..7),
+    b INTEGER (0..1023),
+    c INTEGER (0..31)
+}
+
+FullCell ::= INTEGER (0..4294967295)
+
+FullCellShifted ::= SEQUENCE {
+    flag  BOOLEAN,
+    value INTEGER (0..4294967295)
+}
+
+ThreeOctets ::= OCTET STRING (SIZE (3))
+
+OctetsShifted ::= SEQUENCE {
+    a INTEGER (0..7),
+    o OCTET STRING (SIZE (2))
+}
+
+TwelveBits ::= SEQUENCE {
+    high INTEGER (0..4095),
+    low  INTEGER (0..15)
+}
+
+SignedRange ::= INTEGER (-10..20)
+
+UnsignedFullRange ::= INTEGER (1..4294967295)
+
+SignedFullRange ::= INTEGER (-2147483648..2147483647)
+
+UpperHalf ::= INTEGER (2147483648..4294967295)
+
+WholeNumbers ::= SEQUENCE {
+    flag  BOOLEAN,
+    level INTEGER (-10..20),
+    fixed INTEGER (7..7),
+    count INTEGER (100..355)
+}
+
+END
