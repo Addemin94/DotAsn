@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Asn1.CodeGen.CSharp;
+using Asn1.CodeGen.Pawn;
 using Asn1.CodeGen.TypeScript;
 using Asn1.Diagnostics;
 using Asn1.Dynamic;
@@ -387,6 +388,55 @@ public sealed class Workbench
         foreach (var d in result.Diagnostics)
         {
             diagnostics.Add($"{d.Descriptor.Id}: {d.Message}");
+        }
+
+        return (files, diagnostics);
+    }
+
+    /// <summary>
+    /// The Pawn files that <c>asn1 generate-pawn</c> writes for the schema, with the generator's diagnostics:
+    /// canonical OER with its core written in Pawn, or unaligned PER over the six natives of a host.
+    /// </summary>
+    /// <param name="uper">UPER over a host's natives (<c>--encoding uper</c>) instead of COER.</param>
+    /// <param name="includeCore">Also write the core file (false is <c>--no-core</c>).</param>
+    /// <param name="includeManifest">Also write the layout manifest (false is <c>--no-manifest</c>).</param>
+    /// <param name="shortenNames">Shorten names over the limit instead of reporting them (<c>--shorten-names</c>).</param>
+    /// <param name="maxNameLength">The longest generated name (<c>--max-name-length</c>), at least 8.</param>
+    public (IReadOnlyList<GeneratedFile> Files, IReadOnlyList<string> Diagnostics) GeneratePawn(
+        bool uper, bool includeCore, bool includeManifest, bool shortenNames, int maxNameLength)
+    {
+        if (_compilation is null)
+        {
+            return ([], []);
+        }
+
+        // As in GenerateTypeScript: no lambdas, and no generator type in the signature, so nothing loads the
+        // lazy-loaded generator assembly before it is.
+        var options = new PawnGeneratorOptions
+        {
+            Encoding = uper ? PawnEncoding.Uper : PawnEncoding.Coer,
+            IncludeCore = includeCore,
+            GenerateLayoutManifest = includeManifest,
+            ShortenNames = shortenNames,
+            MaxNameLength = maxNameLength,
+        };
+        var result = PawnGenerator.Generate(_compilation, options);
+        var diagnostics = new List<string>();
+        var hasErrors = false;
+        foreach (var d in result.Diagnostics)
+        {
+            diagnostics.Add($"{d.Descriptor.Id}: {d.Message}");
+            hasErrors |= d.IsError;
+        }
+
+        // The CLI writes nothing when a name is over the limit, so the schema's author chooses the shorter name.
+        var files = new List<GeneratedFile>();
+        if (!hasErrors)
+        {
+            foreach (var f in result.Files)
+            {
+                files.Add(new GeneratedFile(f.Path, f.Content));
+            }
         }
 
         return (files, diagnostics);

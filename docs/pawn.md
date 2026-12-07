@@ -26,6 +26,8 @@ for example when a host declares the natives of the UPER core itself and ships t
 
 Types outside the Pawn subset are reported as ASN7002 and left out. The subset is listed in the ADR.
 
+DotAsn Studio's Pawn tab runs the same generator in the browser, with the same options.
+
 **Names.** Pawn keeps the first `sNAMEMAX` characters of a symbol, 31 in a stock toolchain,
 which the compiler and the runtime share. A generated name longer than that is the error ASN7004,
 listed for every such name, and nothing is written. Shorten the ASN.1 names, the type's or a field's,

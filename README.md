@@ -153,9 +153,12 @@ in the browser's local storage.
   another rule. **Guess type** decodes a message as every type of the schema and ranks the ones it could be.
 * **Inspect:** schema-less BER/DER/CER TLV dump. **Model:** the resolved model. **C#:** the generated code,
   highlighted from Roslyn's own parser.
+* **TypeScript** and **Pawn:** the generated files, each to download. Pawn offers both encodings,
+  COER with its core in Pawn and UPER over a host's natives, with the CLI's options for the core file,
+  the layout manifest and the name length.
 
 The first load downloads about 10 MB (the .NET runtime and the toolchain); the C# generator and Roslyn (another
-10 MB) load only when the C# tab is used. Run it locally with `dotnet run --project tools/Asn1.Studio`
+10 MB) load only when the C# tab is used, and each other generator when its tab is. Run it locally with `dotnet run --project tools/Asn1.Studio`
 (http://localhost:5119). The editor is bundled from `tools/Asn1.Studio/editor` into `wwwroot/js/editor.js`
 (committed; rebuild with `npm ci && npm run build` there after changing it).
 

@@ -175,6 +175,21 @@ def main():
         assert download.value.suggested_filename == 'schema.json'
         assert '"format": "dotasn-schema"' in open(download.value.path(), encoding='utf-8').read()
 
+        step('generates Pawn, strict about name length, then shortened, then over the UPER natives')
+        tab('Pawn').click()
+        primary('Generate').click()
+        # The telemetry sample has names over a stock Pawn toolchain's 31 characters, so nothing is written at first.
+        expect(output(page, 'Nothing written')).to_be_visible(timeout=60_000)
+        expect(page.locator('section p.muted', has_text='ASN7004').first).to_be_visible()
+        page.get_by_role('button', name='Shorten names and generate').click()
+        expect(output(page, 'Telemetry_Protocol.inc')).to_contain_text('stock bool:Heartbeat_encode(const value[], buffer{}')
+        expect(output(page, 'dotasn_oer.inc')).not_to_be_empty()
+        page.locator('section select').first.select_option('uper')
+        primary('Generate').click()
+        expect(output(page, 'Telemetry_Protocol.inc')).to_contain_text('stock bool:Heartbeat_encode(stream, const value[]')
+        expect(output(page, 'Telemetry_Protocol.inc')).to_contain_text('Heartbeat_MAX_SIZE_B')
+        expect(output(page, 'dotasn_uper.inc')).to_contain_text('native uper_put_bits')
+
         step('shows the resolved model')
         tab('Model').click()
         expect(output(page, 'Model')).to_contain_text('Heartbeat')

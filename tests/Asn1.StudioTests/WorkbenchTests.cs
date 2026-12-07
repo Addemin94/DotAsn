@@ -297,4 +297,37 @@ public class WorkbenchTests
         var schema = Asn1.Dynamic.Asn1Schema.Parse(bench.GenerateSchema(indented: true));
         Assert.Contains("Telemetry-Protocol.Heartbeat", schema.TypeNames);
     }
+
+    [Fact]
+    public void GeneratesPawnWithTheCoerCore()
+    {
+        var (files, diagnostics) = Telemetry().GeneratePawn(uper: false, includeCore: true, includeManifest: true, shortenNames: true, maxNameLength: 31);
+        Assert.DoesNotContain(diagnostics, d => d.StartsWith("ASN7004", StringComparison.Ordinal));
+        Assert.Contains(files, f => f.Path == "dotasn_oer.inc");
+        Assert.Contains(files, f => f.Path == "dotasn-pawn-layout.json");
+        Assert.Contains(files, f => f.Path.EndsWith(".inc", StringComparison.Ordinal) && f.Content.Contains("Heartbeat_encode", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void GeneratesPawnOverTheUperNativesWithoutTheCore()
+    {
+        var (files, _) = Telemetry().GeneratePawn(uper: true, includeCore: false, includeManifest: false, shortenNames: true, maxNameLength: 31);
+        Assert.DoesNotContain(files, f => f.Path is "dotasn_uper.inc" or "dotasn_oer.inc" or "dotasn-pawn-layout.json");
+        var module = Assert.Single(files);
+        Assert.Contains("#include \"dotasn_uper.inc\"", module.Content, StringComparison.Ordinal);
+        Assert.Contains("Heartbeat_MAX_SIZE_B", module.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WritesNoPawnWhenANameIsOverTheLimit()
+    {
+        // The telemetry sample has names over a stock toolchain's 31 characters, such as MeasurementBatch_measurements_COUNT.
+        var (files, diagnostics) = Telemetry().GeneratePawn(uper: false, includeCore: true, includeManifest: true, shortenNames: false, maxNameLength: 31);
+        Assert.Empty(files);
+        Assert.Contains(diagnostics, d => d.StartsWith("ASN7004", StringComparison.Ordinal));
+
+        var (shortened, notes) = Telemetry().GeneratePawn(uper: false, includeCore: true, includeManifest: true, shortenNames: true, maxNameLength: 31);
+        Assert.NotEmpty(shortened);
+        Assert.Contains(notes, d => d.StartsWith("ASN7001", StringComparison.Ordinal));
+    }
 }
