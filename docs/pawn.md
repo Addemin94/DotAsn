@@ -143,8 +143,8 @@ const UPER_ERROR_FULL = -5;     // The stream has no room for what an encoder ap
 
 native uper_put_bits(stream, value, bit_count);              // The low bit_count bits, the most significant first.
 native uper_get_bits(stream, &value, bit_count);             // Into the low bits, the bits above cleared.
-native uper_put_octets(stream, const data[], byte_offset, count);
-native uper_get_octets(stream, data[], byte_offset, count);
+native uper_put_octets(stream, const data[], byte_offset, octet_count);
+native uper_get_octets(stream, data[], byte_offset, octet_count);
 native uper_put_whole_number(stream, value, lower, upper);  // value - lower in the fewest bits for the range.
 native uper_get_whole_number(stream, &value, lower, upper);  // UPER_ERROR_INVALID outside the range.
 ```
@@ -157,6 +157,12 @@ native uper_get_whole_number(stream, &value, lower, upper);  // UPER_ERROR_INVAL
   tag order, permitted alphabets, and skipping a SEQUENCE's extension additions.
 * The result values follow the convention of 0 for success and negative values for failures,
   so a host can map them onto its own result codes one to one.
+
+**Sizes.** Each type gets `<Type>_MAX_SIZE_B`, the largest UPER encoding of a value in octets,
+worked out from its constraints with the rules the generated encoder follows, for a host or a script
+to size a stream or a store by. A type with a part the generated code cannot bound, a length of 16384 or more,
+which UPER fragments, gets none. The layout manifest gives the same value as `maxSize`.
+`<Type>_CELLS` remains the size of a decoded value, the cells of its layout.
 
 A script encodes and decodes like this, with streams the host gives it:
 

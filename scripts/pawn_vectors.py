@@ -342,6 +342,9 @@ def run_file(path, args, runner, work):
                 stats["skipped_value"] += 1
                 continue
             case = dict(case, decoded=case["value"])
+        if ("maxSize" in entry) and (len(expected) // 2 > entry["maxSize"]):
+            stats["failed"] += 1
+            print(f"{name}#{index} {case['type']} size: {len(expected) // 2} octets, above maxSize {entry['maxSize']}")
         item = {
             "id": index, "type": case["type"], "cells": entry["cells"], "encode": entry["encode"],
             "decode": entry["decode"], "bytes": list(bytes.fromhex(expected)), "hex": expected,

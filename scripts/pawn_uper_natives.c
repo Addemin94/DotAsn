@@ -78,7 +78,7 @@ static cell AMX_NATIVE_CALL n_uper_get_bits(AMX* amx, const cell* params) {
     return result;
 }
 
-/* uper_put_octets(stream, const data[], byte_offset, count) */
+/* uper_put_octets(stream, const data[], byte_offset, octet_count) */
 static cell AMX_NATIVE_CALL n_uper_put_octets(AMX* amx, const cell* params) {
     host_stream_t* stream = stream_of_handle(params[1]);
     cell* data = NULL;
@@ -94,7 +94,7 @@ static cell AMX_NATIVE_CALL n_uper_put_octets(AMX* amx, const cell* params) {
     return UPER_CORE_OK;
 }
 
-/* uper_get_octets(stream, data[], byte_offset, count) */
+/* uper_get_octets(stream, data[], byte_offset, octet_count) */
 static cell AMX_NATIVE_CALL n_uper_get_octets(AMX* amx, const cell* params) {
     host_stream_t* stream = stream_of_handle(params[1]);
     cell* data = NULL;

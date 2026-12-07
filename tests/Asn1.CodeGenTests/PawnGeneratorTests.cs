@@ -236,6 +236,44 @@ public partial class PawnGeneratorTests
     }
 
     [Fact]
+    public void GivesTheLargestUperEncodingOfEachBoundedType()
+    {
+        var result = GenerateUper("""
+            M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+            Level ::= INTEGER (-10..20)
+            Flag ::= BOOLEAN
+            Nothing ::= NULL
+            Reading ::= SEQUENCE { centi INTEGER (-5500..15000), note OCTET STRING (SIZE (0..3)) OPTIONAL }
+            Free ::= INTEGER
+            Levels ::= SEQUENCE (SIZE (1..4)) OF Level
+            Pick ::= CHOICE { small INTEGER (0..255), flag BOOLEAN }
+            Name ::= UTF8String (SIZE (1..100))
+            Essay ::= UTF8String (SIZE (1..20000))
+            END
+            """);
+        var module = UperModule(result);
+
+        // Range bits (X.691 11.5), a presence bit, a length range, an unconstrained length and octets (11.8, 11.9).
+        Assert.Contains("const Level_MAX_SIZE_B = 1;", module, StringComparison.Ordinal);
+        Assert.Contains("const Flag_MAX_SIZE_B = 1;", module, StringComparison.Ordinal);
+        Assert.Contains("const Nothing_MAX_SIZE_B = 0;", module, StringComparison.Ordinal);
+        Assert.Contains("const Reading_MAX_SIZE_B = 6;", module, StringComparison.Ordinal);
+        Assert.Contains("const Free_MAX_SIZE_B = 5;", module, StringComparison.Ordinal);
+        Assert.Contains("const Levels_MAX_SIZE_B = 3;", module, StringComparison.Ordinal);
+        Assert.Contains("const Pick_MAX_SIZE_B = 2;", module, StringComparison.Ordinal);
+        // Up to 4 octets a character, so 400 octets and a two-octet length.
+        Assert.Contains("const Name_MAX_SIZE_B = 402;", module, StringComparison.Ordinal);
+
+        // A length of 16384 octets or more is fragmented, which the generated code does not write.
+        Assert.DoesNotContain("Essay_MAX_SIZE_B", module, StringComparison.Ordinal);
+
+        using var manifest = JsonDocument.Parse(result.Files.Single(f => f.Path == PawnGenerator.ManifestFileName).Content);
+        var types = manifest.RootElement.GetProperty("types");
+        Assert.Equal(6, types.GetProperty("M.Reading").GetProperty("maxSize").GetInt32());
+        Assert.False(types.GetProperty("M.Essay").TryGetProperty("maxSize", out _));
+    }
+
+    [Fact]
     public void NumbersChoiceAlternativesInCanonicalTagOrder()
     {
         var module = UperModule(GenerateUper("""
@@ -310,8 +348,8 @@ public partial class PawnGeneratorTests
         Assert.Contains("const UPER_OK = 0;", core, StringComparison.Ordinal);
         Assert.Contains("native uper_put_bits(stream, value, bit_count);", core, StringComparison.Ordinal);
         Assert.Contains("native uper_get_bits(stream, &value, bit_count);", core, StringComparison.Ordinal);
-        Assert.Contains("native uper_put_octets(stream, const data[], byte_offset, count);", core, StringComparison.Ordinal);
-        Assert.Contains("native uper_get_octets(stream, data[], byte_offset, count);", core, StringComparison.Ordinal);
+        Assert.Contains("native uper_put_octets(stream, const data[], byte_offset, octet_count);", core, StringComparison.Ordinal);
+        Assert.Contains("native uper_get_octets(stream, data[], byte_offset, octet_count);", core, StringComparison.Ordinal);
         Assert.Contains("native uper_put_whole_number(stream, value, lower, upper);", core, StringComparison.Ordinal);
         Assert.Contains("native uper_get_whole_number(stream, &value, lower, upper);", core, StringComparison.Ordinal);
         Assert.Equal(6, Regex.Count(core, @"^native ", RegexOptions.Multiline));

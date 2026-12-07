@@ -546,6 +546,11 @@ public sealed class PawnGenerator
             w.Line($"/* ---- {assignment.Name} */");
             w.Line();
             new PawnConstantsEmitter(w, Allocate).Emit(entry);
+            if (uper && PawnUperEmitter.MaxBits(entry.Layout!) is { } maxBits)
+            {
+                w.Line($"const {Allocate(entry.Prefix + "_MAX_SIZE_B", assignment.Location)} = {Literal((maxBits + 7) / 8)}; // The largest UPER encoding, in octets.");
+            }
+
             w.Line();
             if (uper)
             {

@@ -717,6 +717,119 @@ internal sealed class PawnUperEmitter(PawnWriter writer)
     /// <summary>Types whose code is a call or two, inlined where they are used instead of called.</summary>
     private static bool IsSimple(PawnLayout layout) => layout is IntegerLayout or EnumeratedLayout or BooleanLayout or NullLayout;
 
+    // ------------------------------------------------------------------ size
+
+    /// <summary>The bits of an unconstrained length determinant for a length, null from 16384 on, which is fragmented.</summary>
+    private static long? LengthDeterminantBits(long length) => length < 128 ? 8 : length < 16384 ? 16 : null;
+
+    /// <summary>The most bits a semi-constrained whole number takes: a length and up to four octets.</summary>
+    private const long SemiConstrainedMaxBits = 8 + 32;
+
+    /// <summary>The most bits an unconstrained whole number takes, with a leading zero octet for an unsigned cell above cellmax.</summary>
+    private static long UnconstrainedMaxBits(IntegerLayout integer) => integer.IsSigned ? 8 + 32 : 8 + 8 + 32;
+
+    /// <summary>The most bits a normally small non-negative whole number takes for a number.</summary>
+    private static long SmallMaxBits(long number) => number < 64 ? 7 : 1 + SemiConstrainedMaxBits;
+
+    /// <summary>
+    /// The most bits the generated encoder writes for a value of a layout, from the same rules it encodes by,
+    /// or null when a part of the layout has no bound the generated code can reach, such as a fragmented length.
+    /// </summary>
+    internal static long? MaxBits(PawnLayout layout) => layout switch
+    {
+        ReferenceLayout { Target.Layout: { } target } => MaxBits(target),
+        BooleanLayout => 1,
+        NullLayout => 0,
+        IntegerLayout integer => IntegerMaxBits(integer),
+        EnumeratedLayout enumerated => EnumeratedMaxBits(enumerated),
+        StringLayout text => StringMaxBits(text),
+        SequenceLayout sequence => Sum(sequence.PreambleBits, sequence.Fields.Select(f => MaxBits(f.Layout))),
+        ChoiceLayout choice => ChoiceMaxBits(choice),
+        SequenceOfLayout list => ListMaxBits(list),
+        _ => null,
+    };
+
+    private static long? Sum(long first, IEnumerable<long?> parts)
+    {
+        var total = first;
+        foreach (var part in parts)
+        {
+            if (part is not { } bits)
+            {
+                return null;
+            }
+
+            total += bits;
+        }
+
+        return total;
+    }
+
+    private static long IntegerMaxBits(IntegerLayout integer)
+    {
+        var root = integer.PerValues;
+        long rootBits = root.LowerBound is { } lower && root.UpperBound is { } upper
+            ? IntegerCodec.BitsForRange(upper - lower + 1)
+            : root.LowerBound is not null ? SemiConstrainedMaxBits : UnconstrainedMaxBits(integer);
+        return root.IsExtensible ? 1 + Math.Max(rootBits, UnconstrainedMaxBits(integer)) : rootBits;
+    }
+
+    private static long EnumeratedMaxBits(EnumeratedLayout enumerated)
+    {
+        var roots = enumerated.Items.Where(i => !i.IsExtension).ToList();
+        var additions = enumerated.Items.Where(i => i.IsExtension).ToList();
+        var rootBits = IntegerCodec.BitsForRange(roots.Count) + (enumerated.IsExtensible ? 1 : 0);
+        return additions.Count == 0 ? rootBits : Math.Max(rootBits, 1 + SmallMaxBits(additions.Count - 1));
+    }
+
+    /// <summary>The most bits of a length or count written with its PER-visible size constraint, as <see cref="PutLength"/> writes it.</summary>
+    private static long? LengthMaxBits(EffectiveConstraint sizes, long maximum, bool isFixed)
+    {
+        var determinant = LengthDeterminantBits(maximum);
+        if (sizes.UpperBound is not { } upper || upper >= 65536)
+        {
+            return determinant + (sizes.IsExtensible ? 1 : 0);
+        }
+
+        var lower = sizes.LowerBound ?? BigInteger.Zero;
+        long rangeBits = isFixed && lower == upper ? 0 : IntegerCodec.BitsForRange(upper - lower + 1);
+        if (!sizes.IsExtensible)
+        {
+            return rangeBits;
+        }
+
+        return determinant is { } outside ? 1 + Math.Max(rangeBits, outside) : null;
+    }
+
+    private static long? StringMaxBits(StringLayout text) => text.Kind switch
+    {
+        StringKind.Utf8Characters => LengthDeterminantBits(text.Maximum) + (8 * text.Maximum),
+        StringKind.Octets => LengthMaxBits(text.PerSizes, text.Maximum, text.IsFixed) + (8 * text.Maximum),
+        StringKind.Bits => LengthMaxBits(text.PerSizes, text.Maximum, text.IsFixed) + text.Maximum,
+        StringKind.KnownMultiplierCharacters => LengthMaxBits(text.PerSizes, text.Maximum, text.IsFixed) + (text.Maximum * text.Alphabet!.Bits),
+        _ => null,
+    };
+
+    private static long? ChoiceMaxBits(ChoiceLayout choice)
+    {
+        var (_, indexBits) = ChoiceIndexing(choice);
+        long largest = 0;
+        foreach (var alternative in choice.Alternatives)
+        {
+            if (MaxBits(alternative.Layout) is not { } bits)
+            {
+                return null;
+            }
+
+            largest = Math.Max(largest, bits);
+        }
+
+        return indexBits + largest;
+    }
+
+    private static long? ListMaxBits(SequenceOfLayout list) =>
+        LengthMaxBits(list.PerSizes, list.Maximum, list.Minimum == list.Maximum) + (list.Maximum * MaxBits(list.Element));
+
     /// <summary>
     /// An enumeration whose root values are 0 to n - 1 and which has no extension additions: its index is its value,
     /// so it is a constrained whole number.

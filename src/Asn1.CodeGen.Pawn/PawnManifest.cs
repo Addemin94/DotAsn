@@ -34,6 +34,11 @@ internal static class PawnManifest
                     json.WriteString("encode", entry.EncodeName);
                     json.WriteString("decode", entry.DecodeName);
                     json.WriteNumber("cells", entry.Layout!.Cells);
+                    if (encoding == PawnEncoding.Uper && PawnUperEmitter.MaxBits(entry.Layout!) is { } maxBits)
+                    {
+                        json.WriteNumber("maxSize", (maxBits + 7) / 8);
+                    }
+
                     json.WriteStartArray("uses");
                     foreach (var used in Uses(entry.Layout!))
                     {

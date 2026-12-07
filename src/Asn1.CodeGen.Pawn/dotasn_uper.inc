@@ -33,12 +33,12 @@ native uper_put_bits(stream, value, bit_count);
  * and clears the bits above them. bit_count is 0 to 32. */
 native uper_get_bits(stream, &value, bit_count);
 
-/* Appends count bytes of a cell array, starting at byte byte_offset, in packed order. */
-native uper_put_octets(stream, const data[], byte_offset, count);
+/* Appends octet_count bytes of a cell array, starting at byte byte_offset, in packed order. */
+native uper_put_octets(stream, const data[], byte_offset, octet_count);
 
-/* Reads count bytes from stream into a cell array, starting at byte byte_offset, in packed order,
+/* Reads octet_count bytes from stream into a cell array, starting at byte byte_offset, in packed order,
  * leaving the array's other bytes as they were. */
-native uper_get_octets(stream, data[], byte_offset, count);
+native uper_get_octets(stream, data[], byte_offset, octet_count);
 
 /* Appends a constrained whole number (X.691 11.5): value - lower in the fewest bits that hold upper - lower.
  * A range whose lower bound is above its upper bound as signed cells is a range of unsigned cells.
