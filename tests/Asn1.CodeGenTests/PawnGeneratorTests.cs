@@ -553,4 +553,17 @@ public partial class PawnGeneratorTests
         Assert.Contains("A.inc", paths);
         Assert.Contains("B.inc", paths);
     }
+
+    [Fact]
+    public void ADefaultOutsideIntegersBooleansAndEnumerationsIsReported()
+    {
+        var result = Generate("""
+            M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+            Flags ::= SEQUENCE { flags BIT STRING (SIZE (8)) DEFAULT '00'H }
+            END
+            """);
+
+        Assert.Contains(result.Diagnostics, d => d.Descriptor == DiagnosticCatalog.GenerationUnsupported
+            && d.Message.Contains("'M.Flags'", StringComparison.Ordinal) && d.Message.Contains("DEFAULT", StringComparison.Ordinal));
+    }
 }

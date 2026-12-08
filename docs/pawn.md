@@ -92,6 +92,7 @@ log[ReadingLog_readings + (1 * ReadingLog_readings_STRIDE) + Reading_level] = 21
 ```
 
 * **OPTIONAL and DEFAULT components** have a `_PRESENT` cell. The encoder leaves out a DEFAULT component whose value is the default.
+  A DEFAULT is supported on INTEGER, BOOLEAN and ENUMERATED components. On another type it is ASN7002.
 * **Strings** have a `_LENGTH` cell unless their size is fixed, and their bytes are packed, four to a cell, with the
   first byte in the most significant byte. This is the order of Pawn's own packed strings.
 * **SEQUENCE OF** has a `_COUNT` cell, then the items, `_STRIDE` cells apart.

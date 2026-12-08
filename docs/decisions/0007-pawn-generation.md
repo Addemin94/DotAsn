@@ -31,6 +31,7 @@ references or heap.
   * INTEGER within 32 bits, BOOLEAN, ENUMERATED, NULL;
   * octet, bit and character strings (IA5, Visible, Numeric, Printable, UTF-8) with an upper size bound;
   * SEQUENCE, CHOICE with one-octet tags, and SEQUENCE OF with an upper size bound.
+  * DEFAULT values of INTEGER, BOOLEAN and ENUMERATED components. A DEFAULT of another type is left out.
 * Extension additions are not part of a layout. Encoders send none, decoders skip them.
 * Other types are reported with ASN7002 and left out, together with the types that use them.
 * **UPER through natives** (`--encoding uper`). The same layouts and the same subset, encoded as unaligned PER.

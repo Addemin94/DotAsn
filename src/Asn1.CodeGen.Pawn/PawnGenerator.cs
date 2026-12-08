@@ -479,7 +479,14 @@ public sealed class PawnGenerator
                 Presence.Default => FieldPresence.Default,
                 _ => FieldPresence.Required,
             };
-            var field = new SequenceField(component.Name, presence, Build(component.Type), DefaultNumber(component.DefaultValue));
+            var defaultNumber = DefaultNumber(component.DefaultValue);
+            if ((presence == FieldPresence.Default) && (defaultNumber is null))
+            {
+                // Only a one-cell default can be compared on encode and filled in on decode, as COER requires.
+                throw new UnsupportedException($"the DEFAULT of '{component.Name}' is supported only for INTEGER, BOOLEAN and ENUMERATED values that fit a cell");
+            }
+
+            var field = new SequenceField(component.Name, presence, Build(component.Type), defaultNumber);
             if (field.HasPresenceCell)
             {
                 field.PresenceOffset = offset++;
