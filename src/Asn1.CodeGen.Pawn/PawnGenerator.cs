@@ -280,7 +280,13 @@ public sealed class PawnGenerator
     private string Prefix(string name, PawnLayout layout)
     {
         var sanitized = Sanitize(name);
-        var longest = PawnConstantsEmitter.Collect(layout).Select(c => c.Suffix.Length).Append("_encode".Length).Max();
+        var suffixes = PawnConstantsEmitter.Collect(layout).Select(c => c.Suffix.Length).Append("_encode".Length);
+        if (_options.Encoding == PawnEncoding.Uper)
+        {
+            suffixes = suffixes.Append("_MAX_SIZE_B".Length);
+        }
+
+        var longest = suffixes.Max();
         if ((sanitized.Length + longest <= _options.MaxNameLength) || !_options.ShortenNames)
         {
             return sanitized;

@@ -519,4 +519,18 @@ public partial class PawnGeneratorTests
         Assert.Contains("const List_DATA = 1;", module, StringComparison.Ordinal);
         Assert.DoesNotContain(result.Diagnostics, d => d.Descriptor == DiagnosticCatalog.IdentifierRenamed);
     }
+
+    [Fact]
+    public void AShortenedUperPrefixLeavesRoomForTheLargestEncodingConstant()
+    {
+        var result = PawnGenerator.Generate(
+            Asn1Compilation.Create([new SourceText("test.asn", """
+                M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+                TelemetryReportMessageXy ::= SEQUENCE { id INTEGER (0..7) }
+                END
+                """)]),
+            new PawnGeneratorOptions { Encoding = PawnEncoding.Uper, ShortenNames = true });
+
+        Assert.Contains("const TRMX_MAX_SIZE_B = 1;", UperModule(result), StringComparison.Ordinal);
+    }
 }
