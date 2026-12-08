@@ -566,4 +566,33 @@ public partial class PawnGeneratorTests
         Assert.Contains(result.Diagnostics, d => d.Descriptor == DiagnosticCatalog.GenerationUnsupported
             && d.Message.Contains("'M.Flags'", StringComparison.Ordinal) && d.Message.Contains("DEFAULT", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void APrefixRenamedByACollisionIsReportedOnceByItsAsn1Name()
+    {
+        var result = Generate("""
+            M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+            NetworkConfig ::= SEQUENCE { aVeryLongFieldNameThatNeedsShortening INTEGER (0..7) }
+            NodeCount ::= SEQUENCE { anotherVeryLongFieldNameToShortenIt INTEGER (0..7) }
+            END
+            """, s_shortened);
+
+        var renames = result.Diagnostics.Where(d => d.Descriptor == DiagnosticCatalog.IdentifierRenamed).Select(d => d.Message).ToList();
+        Assert.Single(renames, m => m.Contains("'NodeCount' is generated as 'NC2'", StringComparison.Ordinal));
+        Assert.DoesNotContain(renames, m => m.StartsWith("'NC'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AValueNamedLikeAPawnCoreFunctionIsRenamed()
+    {
+        var result = Generate("""
+            M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+            min INTEGER ::= 3
+            END
+            """);
+
+        Assert.Contains("const min_ = 3;", Module(result), StringComparison.Ordinal);
+        Assert.Contains(result.Diagnostics, d => d.Descriptor == DiagnosticCatalog.IdentifierRenamed
+            && d.Message.Contains("core library", StringComparison.Ordinal));
+    }
 }

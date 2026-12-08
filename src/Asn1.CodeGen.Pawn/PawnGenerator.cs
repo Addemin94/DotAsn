@@ -101,6 +101,13 @@ public sealed class PawnGenerator
         "stock", "switch", "tagof", "while", "true", "false", "cellmin", "cellmax",
     };
 
+    // The functions of Pawn's standard core.inc, which most hosts include, so a generated symbol never redefines one.
+    private static readonly HashSet<string> s_coreFunctions = new(StringComparer.Ordinal)
+    {
+        "clamp", "deleteproperty", "existproperty", "funcidx", "getarg", "getproperty", "heapspace", "max", "min",
+        "numargs", "random", "setarg", "setproperty", "swapchars", "tolower", "toupper",
+    };
+
     private readonly Asn1Compilation _compilation;
     private readonly PawnGeneratorOptions _options;
     private readonly List<Diagnostic> _diagnostics = [];
@@ -190,10 +197,19 @@ public sealed class PawnGenerator
     }
 
     /// <summary>A unique Pawn symbol, shortened with a hash of the full name when Pawn would truncate it.</summary>
-    private string Allocate(string preferred, SourceLocation location)
+    /// <summary>
+    /// A free name for a generated symbol, made unique with a number, and shortened when shortening is allowed.
+    /// A rename is reported.
+    /// </summary>
+    private string Allocate(string preferred, SourceLocation location) => Allocate(preferred, location, reportRename: true);
+
+    /// <summary>As <see cref="Allocate(string, SourceLocation)"/>, the rename reported only when <paramref name="reportRename"/> is true.</summary>
+    private string Allocate(string preferred, SourceLocation location, bool reportRename)
     {
         var name = Sanitize(preferred);
-        if (s_reserved.Contains(name))
+        var isKeyword = s_reserved.Contains(name);
+        var isCoreFunction = s_coreFunctions.Contains(name);
+        if (isKeyword || isCoreFunction)
         {
             name += "_";
         }
@@ -217,9 +233,13 @@ public sealed class PawnGenerator
         {
             _diagnostics.Add(Diagnostic.Create(DiagnosticCatalog.NameTooLong, location, candidate, candidate.Length, maxLength));
         }
-        else if (candidate != Sanitize(preferred))
+        else if (reportRename && (candidate != Sanitize(preferred)))
         {
-            _diagnostics.Add(Diagnostic.Create(DiagnosticCatalog.IdentifierRenamed, location, preferred, candidate, $"Pawn keeps {maxLength} characters of a symbol"));
+            var reason = (candidate != name) ? "another generated symbol has its name"
+                : isKeyword ? "it is a Pawn keyword"
+                : isCoreFunction ? "it is a function of Pawn's core library"
+                : $"Pawn keeps {maxLength} characters of a symbol";
+            _diagnostics.Add(Diagnostic.Create(DiagnosticCatalog.IdentifierRenamed, location, preferred, candidate, reason));
         }
 
         return candidate;
@@ -261,10 +281,14 @@ public sealed class PawnGenerator
             }
 
             var layout = Build(assignment.Type, topLevel: true);
-            var prefix = Allocate(Prefix(assignment.Name, layout), assignment.Location);
+            var shortened = Prefix(assignment.Name, layout);
+            var prefix = Allocate(shortened, assignment.Location, reportRename: false);
             if (prefix != Sanitize(assignment.Name))
             {
-                _diagnostics.Add(Diagnostic.Create(DiagnosticCatalog.IdentifierRenamed, assignment.Location, assignment.Name, prefix, $"a shorter prefix keeps the type's constants within Pawn's {_options.MaxNameLength} characters"));
+                var reason = (shortened != Sanitize(assignment.Name))
+                    ? $"a shorter prefix keeps the type's constants within Pawn's {_options.MaxNameLength} characters"
+                    : "another generated symbol has its name";
+                _diagnostics.Add(Diagnostic.Create(DiagnosticCatalog.IdentifierRenamed, assignment.Location, assignment.Name, prefix, reason));
             }
 
             var candidate = new PawnTypeEntry(assignment, prefix) { Layout = layout };
