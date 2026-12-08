@@ -87,7 +87,6 @@ public sealed class PawnGenerator
     /// <summary>The JSON description of the generated value layouts.</summary>
     public const string ManifestFileName = "dotasn-pawn-layout.json";
 
-    /// <summary>Pawn truncates symbols to this many characters.</summary>
     /// <summary>The name limit of a stock Pawn toolchain, its <c>sNAMEMAX</c>.</summary>
     public const int DefaultMaxNameLength = 31;
 

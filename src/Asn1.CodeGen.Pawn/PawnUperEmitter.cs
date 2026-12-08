@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Asn1.Runtime.Per;
 using Asn1.Runtime.Primitives;
 
@@ -748,7 +749,13 @@ internal sealed class PawnUperEmitter(PawnWriter writer)
     /// The most bits the generated encoder writes for a value of a layout, from the same rules it encodes by,
     /// or null when a part of the layout has no bound the generated code can reach, such as a fragmented length.
     /// </summary>
-    internal static long? MaxBits(PawnLayout layout) => layout switch
+    internal static long? MaxBits(PawnLayout layout) =>
+        s_maxBits.GetValue(layout, l => new StrongBox<long?>(ComputeMaxBits(l))).Value;
+
+    // Shared types are reached again from every type that uses them, so each layout is measured once.
+    private static readonly ConditionalWeakTable<PawnLayout, StrongBox<long?>> s_maxBits = new();
+
+    private static long? ComputeMaxBits(PawnLayout layout) => layout switch
     {
         ReferenceLayout { Target.Layout: { } target } => MaxBits(target),
         BooleanLayout => 1,
