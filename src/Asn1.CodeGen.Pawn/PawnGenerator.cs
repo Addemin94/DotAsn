@@ -314,32 +314,50 @@ public sealed class PawnGenerator
         };
     }
 
-    private static IntegerLayout BuildInteger(AsnType type)
+    /// <summary>
+    /// Whether a range fits a 32-bit cell: a range with a negative or no lower bound as signed values,
+    /// any other as unsigned ones.
+    /// </summary>
+    private static bool FitsCell(BigInteger? lower, BigInteger? upper) =>
+        (lower is { } l && l.Sign >= 0)
+            ? upper is null || upper <= uint.MaxValue
+            : (lower is null || lower >= int.MinValue) && (upper is null || upper <= int.MaxValue);
+
+    private IntegerLayout BuildInteger(AsnType type)
     {
         var values = NonExtensibleConstraints.Integer(type.Constraints);
+        var perValues = PerVisibleConstraints.Integer(type.Constraints);
         var lower = values.LowerBound;
         var upper = values.UpperBound;
         IntegerLayout layout;
         if (lower is { } l && l.Sign >= 0)
         {
             var octets = upper is not { } u ? 0 : u <= byte.MaxValue ? 1 : u <= ushort.MaxValue ? 2 : u <= uint.MaxValue ? 4 : u <= ulong.MaxValue ? 8 : 0;
-            layout = new IntegerLayout(octets > 0 ? IntegerForm.UnsignedFixed : IntegerForm.UnsignedVariable, octets, lower, upper);
+            layout = new IntegerLayout(octets > 0 ? IntegerForm.UnsignedFixed : IntegerForm.UnsignedVariable, octets, lower, upper)
+            {
+                PerValues = perValues,
+            };
         }
         else
         {
             var octets = lower is { } sl && upper is { } su
                 ? (sl >= sbyte.MinValue && su <= sbyte.MaxValue ? 1 : sl >= short.MinValue && su <= short.MaxValue ? 2 : sl >= int.MinValue && su <= int.MaxValue ? 4 : sl >= long.MinValue && su <= long.MaxValue ? 8 : 0)
                 : 0;
-            layout = new IntegerLayout(octets > 0 ? IntegerForm.SignedFixed : IntegerForm.SignedVariable, octets, lower, upper);
+            layout = new IntegerLayout(octets > 0 ? IntegerForm.SignedFixed : IntegerForm.SignedVariable, octets, lower, upper)
+            {
+                PerValues = perValues,
+            };
         }
 
-        layout = new IntegerLayout(layout.Form, layout.Octets, lower, upper) { PerValues = PerVisibleConstraints.Integer(type.Constraints) };
-        var fitsCell = layout.IsSigned
-            ? (lower is null || lower >= int.MinValue) && (upper is null || upper <= int.MaxValue)
-            : upper is null || upper <= uint.MaxValue;
-        if (layout.Octets == 8 || !fitsCell)
+        if (layout.Octets == 8 || !FitsCell(lower, upper))
         {
             throw new UnsupportedException($"the INTEGER range {values} does not fit a 32-bit cell");
+        }
+
+        // UPER encodes the PER-visible root, which an extensible constraint can widen past what OER sees.
+        if (_options.Encoding == PawnEncoding.Uper && !FitsCell(perValues.LowerBound, perValues.UpperBound))
+        {
+            throw new UnsupportedException($"the INTEGER root {perValues.Root} does not fit a 32-bit cell");
         }
 
         return layout;

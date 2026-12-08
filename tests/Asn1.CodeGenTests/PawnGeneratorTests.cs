@@ -488,4 +488,19 @@ public partial class PawnGeneratorTests
 
         Assert.Matches(@"if \(length\d+ != 4\) \{ return false; \}", module);
     }
+
+    [Fact]
+    public void AnExtensibleIntegerWhoseUperRootPassesACellIsReported()
+    {
+        var result = GenerateUper("""
+            M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+            Big ::= INTEGER (0..4294967296, ...)
+            Fine ::= BOOLEAN
+            END
+            """);
+
+        Assert.Contains(result.Diagnostics, d => d.Descriptor == DiagnosticCatalog.GenerationUnsupported
+            && d.Message.Contains("'M.Big'", StringComparison.Ordinal) && d.Message.Contains("root", StringComparison.Ordinal));
+        Assert.Contains("stock bool:Fine_encode(", UperModule(result), StringComparison.Ordinal);
+    }
 }
