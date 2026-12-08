@@ -62,6 +62,12 @@ internal sealed class PawnConstantsEmitter(PawnWriter writer, Func<string, Sourc
         return constants;
     }
 
+    /// <summary>
+    /// The name of a string's or a list's first data cell: the field's own name, or for a whole type <c>_DATA</c>,
+    /// since the type's bare name is taken by the type itself.
+    /// </summary>
+    private static string DataPath(string path, bool topLevel) => topLevel ? path + "_DATA" : path;
+
     private static void Value(List<(string Suffix, long Value)> constants, PawnLayout layout, string path, int offset, bool topLevel = false)
     {
         switch (layout)
@@ -89,7 +95,7 @@ internal sealed class PawnConstantsEmitter(PawnWriter writer, Func<string, Sourc
                     constants.Add((path + "_LENGTH", offset));
                 }
 
-                constants.Add((path, offset + text.DataOffset));
+                constants.Add((DataPath(path, topLevel), offset + text.DataOffset));
                 constants.Add((path + "_MAX", text.Maximum));
                 break;
             case SequenceLayout sequence:
@@ -122,7 +128,7 @@ internal sealed class PawnConstantsEmitter(PawnWriter writer, Func<string, Sourc
                 break;
             case SequenceOfLayout list:
                 constants.Add((path + "_COUNT", offset));
-                constants.Add((path, offset + 1));
+                constants.Add((DataPath(path, topLevel), offset + 1));
                 constants.Add((path + "_MAX", list.Maximum));
                 constants.Add((path + "_STRIDE", list.Element.Cells));
                 if (list.Element is not (BooleanLayout or IntegerLayout or ReferenceLayout or NullLayout))

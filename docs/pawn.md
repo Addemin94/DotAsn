@@ -95,6 +95,7 @@ log[ReadingLog_readings + (1 * ReadingLog_readings_STRIDE) + Reading_level] = 21
 * **Strings** have a `_LENGTH` cell unless their size is fixed, and their bytes are packed, four to a cell, with the
   first byte in the most significant byte. This is the order of Pawn's own packed strings.
 * **SEQUENCE OF** has a `_COUNT` cell, then the items, `_STRIDE` cells apart.
+* **A whole type that is a string or a SEQUENCE OF** names its first data cell `_DATA`, such as `Name_DATA`.
 * **CHOICE** has a `_CHOICE` cell holding the chosen alternative's `_CHOSEN` constant, followed by that alternative's value.
 * **ENUMERATED** values are constants such as `ReportingMode_onChange`.
 * **Values above 2^31 - 1** of an unsigned type, such as `INTEGER (0..4294967295)`, are stored in the cell's 32 bits.

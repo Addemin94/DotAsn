@@ -503,4 +503,20 @@ public partial class PawnGeneratorTests
             && d.Message.Contains("'M.Big'", StringComparison.Ordinal) && d.Message.Contains("root", StringComparison.Ordinal));
         Assert.Contains("stock bool:Fine_encode(", UperModule(result), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AWholeStringOrListNamesItsFirstDataCellData()
+    {
+        var result = Generate("""
+            M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+            Name ::= IA5String (SIZE (1..20))
+            List ::= SEQUENCE (SIZE (1..3)) OF INTEGER (0..7)
+            END
+            """);
+
+        var module = Module(result);
+        Assert.Contains("const Name_DATA = 1;", module, StringComparison.Ordinal);
+        Assert.Contains("const List_DATA = 1;", module, StringComparison.Ordinal);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Descriptor == DiagnosticCatalog.IdentifierRenamed);
+    }
 }
