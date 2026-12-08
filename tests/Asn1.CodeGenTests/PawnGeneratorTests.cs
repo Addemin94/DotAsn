@@ -533,4 +533,24 @@ public partial class PawnGeneratorTests
 
         Assert.Contains("const TRMX_MAX_SIZE_B = 1;", UperModule(result), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void SelectedModulesBringTheModulesTheyUseTypesFrom()
+    {
+        var result = PawnGenerator.Generate(
+            Asn1Compilation.Create([new SourceText("test.asn", """
+                A DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+                IMPORTS Item FROM B;
+                Holder ::= SEQUENCE { item Item }
+                END
+                B DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+                Item ::= INTEGER (0..9)
+                END
+                """)]),
+            new PawnGeneratorOptions { Modules = new HashSet<string>(StringComparer.Ordinal) { "A" } });
+
+        var paths = result.Files.Select(f => f.Path).ToList();
+        Assert.Contains("A.inc", paths);
+        Assert.Contains("B.inc", paths);
+    }
 }

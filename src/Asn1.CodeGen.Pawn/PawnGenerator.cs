@@ -26,7 +26,7 @@ public sealed record PawnGeneratorOptions
     /// <summary>The encoding rules of the generated code.</summary>
     public PawnEncoding Encoding { get; init; } = PawnEncoding.Coer;
 
-    /// <summary>Restrict generation to these modules (null: all).</summary>
+    /// <summary>Restrict generation to these modules and the modules they use types from (null: all).</summary>
     public IReadOnlySet<string>? Modules { get; init; }
 
     /// <summary>Also emit <see cref="PawnGenerator.ManifestFileName"/>, a JSON description of every value layout.</summary>
@@ -124,14 +124,27 @@ public sealed class PawnGenerator
         options ??= new PawnGeneratorOptions();
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxNameLength, MinMaxNameLength, nameof(options));
         var g = new PawnGenerator(compilation, options);
-        var modules = compilation.Modules.Where(m => g._options.Modules is null || g._options.Modules.Contains(m.Name)).ToList();
-        foreach (var module in modules)
+        var selected = compilation.Modules.Where(m => g._options.Modules is null || g._options.Modules.Contains(m.Name)).ToHashSet();
+
+        // A selected module includes the file of every module it uses a type from, so those are generated too.
+        var pending = new Queue<ModuleSymbol>(selected);
+        while (pending.TryDequeue(out var module))
         {
             foreach (var assignment in module.TypeAssignments)
             {
                 g.Entry(assignment);
             }
+
+            foreach (var referenced in g.ReferencedModules(module))
+            {
+                if (selected.Add(referenced))
+                {
+                    pending.Enqueue(referenced);
+                }
+            }
         }
+
+        var modules = compilation.Modules.Where(selected.Contains).ToList();
 
         var files = new List<PawnFile>();
         if (g._options.IncludeCore)

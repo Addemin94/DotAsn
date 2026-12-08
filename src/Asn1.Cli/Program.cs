@@ -261,7 +261,7 @@ internal static class Program
     {
         var paths = Paths();
         var output = new Option<string?>("--output", "-o") { Description = "Output directory (default: ./generated)." };
-        var modules = new Option<string[]>("--modules") { Description = "Only generate these modules.", AllowMultipleArgumentsPerToken = true };
+        var modules = new Option<string[]>("--modules") { Description = "Only generate these modules, and the modules they use types from.", AllowMultipleArgumentsPerToken = true };
         var noManifest = new Option<bool>("--no-manifest") { Description = "Do not emit the JSON description of the value layouts." };
         var encoding = new Option<string>("--encoding") { Description = "The encoding rules: coer (default), or uper through a host's natives.", DefaultValueFactory = _ => "coer" };
         encoding.AcceptOnlyFromAmong("coer", "uper");
