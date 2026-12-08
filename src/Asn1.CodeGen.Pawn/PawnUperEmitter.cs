@@ -569,6 +569,11 @@ internal sealed class PawnUperEmitter(PawnWriter writer)
             Fail($"({length} < {text.Minimum}) || ({length} > {text.Maximum})");
             writer.Line($"value[{At(frame, offset)}] = {length};");
         }
+        else if (ReadsLength(text))
+        {
+            // A fixed layout holds only its fixed size, whatever length an extension or an unbounded size encodes.
+            Fail($"{length} != {Lit(text.Maximum)}");
+        }
 
         switch (text.Kind)
         {
@@ -663,6 +668,14 @@ internal sealed class PawnUperEmitter(PawnWriter writer)
     }
 
     /// <summary>Reads a length or count with its PER-visible size constraint into an initialised variable.</summary>
+    /// <summary>Whether the decoder reads a length from the stream, rather than taking the fixed size, as GetLength does.</summary>
+    private static bool ReadsLength(StringLayout text) =>
+        (text.Kind == StringKind.Utf8Characters)
+        || text.PerSizes.IsExtensible
+        || (text.PerSizes.UpperBound is not { } upper)
+        || (upper >= 65536)
+        || ((text.PerSizes.LowerBound ?? BigInteger.Zero) != upper);
+
     private void GetLength(EffectiveConstraint sizes, string length, bool isFixed)
     {
         if (sizes.UpperBound is not { } upper || upper >= 65536)

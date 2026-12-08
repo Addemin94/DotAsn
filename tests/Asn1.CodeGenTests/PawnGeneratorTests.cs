@@ -476,4 +476,16 @@ public partial class PawnGeneratorTests
         Assert.Contains("(bitmap_octets > (length - position))", core, StringComparison.Ordinal);
         Assert.Contains("(addition_octets > (length - position))", core, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AFixedSizeStringWithAnExtensibleSizeRefusesAnyOtherDecodedLength()
+    {
+        var module = UperModule(GenerateUper("""
+            M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+            Fx ::= OCTET STRING (SIZE (4)) (SIZE (4, ...))
+            END
+            """));
+
+        Assert.Matches(@"if \(length\d+ != 4\) \{ return false; \}", module);
+    }
 }
