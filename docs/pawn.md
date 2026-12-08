@@ -26,6 +26,20 @@ for example when a host declares the natives of the UPER core itself and ships t
 
 Types outside the Pawn subset are reported as ASN7002 and left out. The subset is listed in the ADR.
 
+**Values.** An INTEGER or BOOLEAN value assignment becomes a constant of the same name,
+before the module's types, so a specification can give a script a number such as its revision:
+
+```asn1
+revision INTEGER ::= 3
+```
+
+```pawn
+const revision = 3;
+```
+
+A constant costs a script nothing unless it uses it. An INTEGER beyond 32 bits, and any other kind of value,
+is reported as ASN7002 and left out.
+
 DotAsn Studio's Pawn tab runs the same generator in the browser, with the same options.
 
 **Names.** Pawn keeps the first `sNAMEMAX` characters of a symbol, 31 in a stock toolchain,

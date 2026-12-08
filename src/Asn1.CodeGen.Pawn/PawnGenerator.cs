@@ -535,6 +535,8 @@ public sealed class PawnGenerator
             w.Line($"#include \"{FileName(other)}\"");
         }
 
+        EmitValueConstants(w, module);
+
         foreach (var assignment in module.TypeAssignments)
         {
             if (_entries.GetValueOrDefault(assignment) is not { } entry)
@@ -567,6 +569,51 @@ public sealed class PawnGenerator
         }
 
         return new PawnFile(FileName(module), w.ToString());
+    }
+
+    /// <summary>
+    /// The module's INTEGER and BOOLEAN value assignments as constants, such as a version a script reports.
+    /// A constant costs a script nothing unless it is used. Other values have no Pawn constant and are reported.
+    /// </summary>
+    private void EmitValueConstants(PawnWriter w, ModuleSymbol module)
+    {
+        var constants = new List<string>();
+        foreach (var va in module.ValueAssignments)
+        {
+            if (va.IsParameterized || va.Type is null)
+            {
+                continue;
+            }
+
+            switch (va.Value)
+            {
+                case IntegerValue i when (va.Type.Kind == TypeKind.Integer) && (i.Value >= int.MinValue) && (i.Value <= uint.MaxValue):
+                    constants.Add($"const {Allocate(va.Name, va.Location)} = {Literal(i.Value)};");
+                    break;
+                case IntegerValue when va.Type.Kind == TypeKind.Integer:
+                    _diagnostics.Add(Diagnostic.Create(DiagnosticCatalog.GenerationUnsupported, va.Location, va.Name, "the value does not fit a 32-bit cell"));
+                    break;
+                case BooleanValue b:
+                    constants.Add($"const {Allocate(va.Name, va.Location)} = {(b.Value ? "true" : "false")};");
+                    break;
+                default:
+                    _diagnostics.Add(Diagnostic.Create(DiagnosticCatalog.GenerationUnsupported, va.Location, va.Name, "only INTEGER and BOOLEAN values become Pawn constants"));
+                    break;
+            }
+        }
+
+        if (constants.Count == 0)
+        {
+            return;
+        }
+
+        w.Line();
+        w.Line("/* ---- Values */");
+        w.Line();
+        foreach (var constant in constants)
+        {
+            w.Line(constant);
+        }
     }
 
     private IEnumerable<ModuleSymbol> ReferencedModules(ModuleSymbol module)

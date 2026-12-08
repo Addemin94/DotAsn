@@ -236,6 +236,35 @@ public partial class PawnGeneratorTests
     }
 
     [Fact]
+    public void ValueAssignmentsOfIntegersAndBooleansBecomeConstants()
+    {
+        const string Schema = """
+            M DEFINITIONS AUTOMATIC TAGS ::= BEGIN
+            revision INTEGER ::= 3
+            lowest INTEGER ::= -2147483648
+            largest INTEGER (0..4294967295) ::= 4294967295
+            tooLarge INTEGER ::= 4294967296
+            enabled BOOLEAN ::= TRUE
+            greeting UTF8String ::= "hi"
+            Reading ::= SEQUENCE { value INTEGER (0..255) }
+            END
+            """;
+        foreach (var result in new[] { Generate(Schema), GenerateUper(Schema) })
+        {
+            var module = Assert.Single(result.Files, f => f.Path == "M.inc").Content;
+            Assert.Contains("const revision = 3;", module, StringComparison.Ordinal);
+            Assert.Contains("const lowest = cellmin;", module, StringComparison.Ordinal);
+            Assert.Contains("const largest = 0xFFFFFFFF;", module, StringComparison.Ordinal);
+            Assert.Contains("const enabled = true;", module, StringComparison.Ordinal);
+            Assert.DoesNotContain("tooLarge", module, StringComparison.Ordinal);
+            Assert.DoesNotContain("greeting", module, StringComparison.Ordinal);
+            Assert.True(module.IndexOf("const revision", StringComparison.Ordinal) < module.IndexOf("Reading_CELLS", StringComparison.Ordinal), "values come before the types");
+            Assert.Contains(result.Diagnostics, d => d.Descriptor.Id == "ASN7002" && d.Message.Contains("'tooLarge'", StringComparison.Ordinal));
+            Assert.Contains(result.Diagnostics, d => d.Descriptor.Id == "ASN7002" && d.Message.Contains("'greeting'", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public void GivesTheLargestUperEncodingOfEachBoundedType()
     {
         var result = GenerateUper("""
