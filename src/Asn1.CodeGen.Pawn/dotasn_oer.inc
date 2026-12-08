@@ -59,7 +59,7 @@ stock oer_set_layout_byte(value[], byte_offset, byte) {
 
 /* Writes the low octets of value, most significant first. Signed values give their two's complement. */
 stock bool:oer_put_uint(buffer{}, &position, capacity, value, octets) {
-    if ((position + octets) > capacity) {
+    if ((octets < 0) || (octets > (capacity - position))) {
         return false;
     }
     for (new shift = (octets - 1) << 3; shift >= 0; shift -= 8) {
@@ -70,7 +70,7 @@ stock bool:oer_put_uint(buffer{}, &position, capacity, value, octets) {
 }
 
 stock bool:oer_get_uint(const buffer{}, &position, length, &value, octets) {
-    if ((position + octets) > length) {
+    if ((octets < 0) || (octets > (length - position))) {
         return false;
     }
     value = 0;
@@ -271,7 +271,7 @@ stock bool:oer_get_quantity(const buffer{}, &position, length, &count) {
 
 /* Copies count bytes from a value layout, starting at byte_offset, into the message. */
 stock bool:oer_put_layout_bytes(buffer{}, &position, capacity, const value[], byte_offset, count) {
-    if ((position + count) > capacity) {
+    if ((count < 0) || (count > (capacity - position))) {
         return false;
     }
     for (new index = 0; index < count; index++) {
@@ -282,7 +282,7 @@ stock bool:oer_put_layout_bytes(buffer{}, &position, capacity, const value[], by
 }
 
 stock bool:oer_get_layout_bytes(const buffer{}, &position, length, value[], byte_offset, count) {
-    if ((position + count) > length) {
+    if ((count < 0) || (count > (length - position))) {
         return false;
     }
     for (new index = 0; index < count; index++) {
@@ -298,7 +298,7 @@ stock bool:oer_skip_extensions(const buffer{}, &position, length) {
     if (!oer_get_length(buffer, position, length, bitmap_octets)) {
         return false;
     }
-    if ((bitmap_octets < 1) || ((position + bitmap_octets) > length)) {
+    if ((bitmap_octets < 1) || (bitmap_octets > (length - position))) {
         return false;
     }
     position++;
@@ -316,7 +316,7 @@ stock bool:oer_skip_extensions(const buffer{}, &position, length) {
         if (!oer_get_length(buffer, position, length, addition_octets)) {
             return false;
         }
-        if ((position + addition_octets) > length) {
+        if (addition_octets > (length - position)) {
             return false;
         }
         position += addition_octets;

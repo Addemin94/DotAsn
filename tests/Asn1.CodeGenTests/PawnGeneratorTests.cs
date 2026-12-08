@@ -464,4 +464,16 @@ public partial class PawnGeneratorTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             Generate(LongNames, new PawnGeneratorOptions { MaxNameLength = PawnGenerator.MinMaxNameLength - 1 }));
     }
+
+    // ------------------------------------------------------------------ review findings
+
+    [Fact]
+    public void BoundsChecksOfTheOerCoreCannotOverflow()
+    {
+        var core = PawnGenerator.Core();
+        Assert.DoesNotContain("(position + ", core, StringComparison.Ordinal);
+        Assert.Contains("(count > (length - position))", core, StringComparison.Ordinal);
+        Assert.Contains("(bitmap_octets > (length - position))", core, StringComparison.Ordinal);
+        Assert.Contains("(addition_octets > (length - position))", core, StringComparison.Ordinal);
+    }
 }
