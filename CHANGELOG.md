@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0 - 2026-12-08
+
+### Added
+
+- **Pawn generator: `asn1 generate-pawn`.** It generates value layouts for Pawn 4 scripts with 32-bit cells, and an
+  encoder and decoder for each type, so a script on a small device exchanges messages that DotAsn, or any other tool,
+  decodes from the same specification (docs/pawn.md, ADR 0007).
+  - `--encoding coer` (the default) writes canonical OER with its core in Pawn, `dotasn_oer.inc`.
+    `--encoding uper` writes unaligned PER over six natives that the host provides.
+  - Each type gets constants for its cells, a `_MAX_SIZE_B` constant with its largest encoding,
+    and INTEGER and BOOLEAN value assignments become constants.
+  - `dotasn-pawn-layout.json` describes the layouts and the types each type uses, for tools and tests.
+  - `--modules` generates the selected modules and the modules they use types from.
+    `--no-core` leaves the core to the host. `--max-name-length` sets the name limit (31 by default),
+    and `--shorten-names` shortens longer names instead of reporting them.
+  - A type that cannot be generated is reported as ASN7002 and left out. A renamed symbol is reported as ASN7001,
+    and a name over the limit as ASN7004.
+  - The generated code is checked against the test vectors in the Pawn VM (`scripts/pawn_vectors.py`).
+- **DotAsn Studio: a Pawn tab.** It generates the Pawn files with COER or UPER and the CLI's options,
+  each to download.
+
 ## 0.2.2 - 2026-10-29
 
 ### Changed

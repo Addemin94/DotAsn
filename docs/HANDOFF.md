@@ -8,7 +8,8 @@ Milestones are numbered as in that brief.
 ## 1. State
 
 * Released: 0.2.0 (exact C# integer types, TypeScript generation with the WebAssembly runtime, the CodeMirror
-  editor), 0.2.1 (Studio's "Guess type") and 0.2.2 (2-5x faster, almost allocation-free encoding and decoding);
+  editor), 0.2.1 (Studio's "Guess type"), 0.2.2 (2-5x faster, almost allocation-free encoding and decoding)
+  and 0.3.0 (the Pawn generator, `asn1 generate-pawn`, with COER and UPER, and Studio's Pawn tab);
   CHANGELOG.md describes them. The npm packages are not published yet.
 
 * `dotnet build Asn1Toolchain.sln`: 0 errors, 0 warnings (warnings are treated as errors). `dotnet format --verify-no-changes` is clean.
