@@ -342,9 +342,6 @@ def run_file(path, args, runner, work):
                 stats["skipped_value"] += 1
                 continue
             case = dict(case, decoded=case["value"])
-        if ("maxSize" in entry) and (len(expected) // 2 > entry["maxSize"]):
-            stats["failed"] += 1
-            print(f"{name}#{index} {case['type']} size: {len(expected) // 2} octets, above maxSize {entry['maxSize']}")
         item = {
             "id": index, "type": case["type"], "cells": entry["cells"], "encode": entry["encode"],
             "decode": entry["decode"], "bytes": list(bytes.fromhex(expected)), "hex": expected,
@@ -364,6 +361,10 @@ def run_file(path, args, runner, work):
         if item["encode_cells"] is None and item["decode_cells"] is None:
             stats["skipped_value"] += 1
             continue
+        # maxSize bounds what a layout can hold, so it applies only to a value that fits the layout's cells.
+        if (item["encode_cells"] is not None) and ("maxSize" in entry) and (len(expected) // 2 > entry["maxSize"]):
+            stats["failed"] += 1
+            print(f"{name}#{index} {case['type']} size: {len(expected) // 2} octets, above maxSize {entry['maxSize']}")
         cases.append(item)
 
     by_id = {case["id"]: case for case in cases}
