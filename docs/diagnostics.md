@@ -86,3 +86,4 @@ Every diagnostic has a stable identifier. Ranges: `ASN0xxx` driver/internal, `AS
 | ASN7001 | CodeGeneration | Info | Identifier renamed | '{0}' is generated as '{1}' ({2}) |
 | ASN7002 | CodeGeneration | Warning | Generation unsupported | '{0}' cannot be generated: {1} |
 | ASN7003 | CodeGeneration | Warning | Value outside its generated type | the value {0} does not fit {1}, the {2} type of {3}; {4} |
+| ASN7004 | CodeGeneration | Error | Name too long | '{0}' is {1} characters, longer than the limit of {2}; shorten its ASN.1 name, or allow shortened names |

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
   <PropertyGroup>
-    <Description>DotAsn Studio: a browser workbench for ASN.1 (compile, lint, encode, decode, inspect, generate C# and TypeScript).</Description>
+    <Description>DotAsn Studio: a browser workbench for ASN.1 (compile, lint, encode, decode, inspect, generate C#, TypeScript and Pawn).</Description>
     <RootNamespace>Asn1.Studio</RootNamespace>
     <IsPackable>false</IsPackable>
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
@@ -22,5 +22,6 @@
     <BlazorWebAssemblyLazyLoad Include="Microsoft.CodeAnalysis.CSharp.wasm" />
     <BlazorWebAssemblyLazyLoad Include="Asn1.CodeGen.CSharp.wasm" />
     <BlazorWebAssemblyLazyLoad Include="Asn1.CodeGen.TypeScript.wasm" />
+    <BlazorWebAssemblyLazyLoad Include="Asn1.CodeGen.Pawn.wasm" />
   </ItemGroup>
 </Project>

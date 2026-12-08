@@ -295,6 +295,48 @@
             }
         </section>
         break;
+
+    case Tab.Pawn:
+        <section>
+            <div class="toolbar">
+                <select @bind="_pawnEncoding" title="The encoding rules of the generated code">
+                    <option value="coer">COER, core in Pawn</option>
+                    <option value="uper">UPER, host natives</option>
+                </select>
+                <label title="Also write the core file the module files include"><input type="checkbox" @bind="_pawnCore" /> core file</label>
+                <label title="Also write the JSON description of every value layout"><input type="checkbox" @bind="_pawnManifest" /> layout manifest</label>
+                <label title="Shorten names over the limit instead of reporting them as errors"><input type="checkbox" @bind="_pawnShorten" /> shorten names</label>
+                <label title="The longest symbol the Pawn toolchain keeps, its sNAMEMAX">max name length <input class="narrow" type="number" min="8" @bind="_pawnMaxNameLength" /></label>
+                <button class="primary" @onclick="GeneratePawnAsync" disabled="@_generating">@(_generating ? "Loading the generator…" : "Generate")</button>
+            </div>
+            <p class="muted">
+                The code that <code>asn1 generate-pawn</code> writes for scripts on small devices: a value layout in a cell
+                array and an encoder and decoder per type, one include file per module.
+                <strong>COER</strong> packs the bytes in Pawn itself, with the core in <code>dotasn_oer.inc</code>.
+                <strong>UPER</strong> works on stream handles and leaves the bit packing to six natives the host provides,
+                declared in <code>dotasn_uper.inc</code>, and gives each type's largest encoding as <code>_MAX_SIZE_B</code>.
+                Leave out the core file when the host ships it with its natives.
+            </p>
+            @foreach (var d in _pawnDiagnostics)
+            {
+                <p class="muted">@d</p>
+            }
+            @if (_pawnGenerated && _pawn.Count == 0)
+            {
+                <Output Title="Nothing written" Text="A name above is over the limit, the names a schema chooses being the names a script reads. Shorten it in the schema, raise the limit for your toolchain, or let the generator shorten it." IsError="true" />
+                <div class="toolbar">
+                    <button @onclick="ShortenPawnNamesAsync">Shorten names and generate</button>
+                </div>
+            }
+            @foreach (var f in _pawn)
+            {
+                <div class="toolbar">
+                    <button class="small" @onclick="() => DownloadAsync(f.Path, f.Content)">Download @f.Path</button>
+                </div>
+                <Output Title="@f.Path" Text="@f.Content" />
+            }
+        </section>
+        break;
 }
 
 @code {
@@ -307,6 +349,7 @@
         Model,
         CSharp,
         TypeScript,
+        Pawn,
     }
 
     private Tab _tab = Tab.Schema;
@@ -638,6 +681,49 @@
         catch (Exception e) when (e is InvalidOperationException or System.Net.Http.HttpRequestException)
         {
             _message = "Could not load the C# generator: " + e.Message;
+        }
+        finally
+        {
+            _generating = false;
+        }
+    }
+
+    private string _pawnEncoding = "coer";
+    private bool _pawnCore = true;
+    private bool _pawnManifest = true;
+    private bool _pawnShorten;
+    private int _pawnMaxNameLength = 31;
+    private bool _pawnGenerated;
+    private IReadOnlyList<GeneratedFile> _pawn = [];
+    private IReadOnlyList<string> _pawnDiagnostics = [];
+
+    private async Task ShortenPawnNamesAsync()
+    {
+        _pawnShorten = true;
+        await GeneratePawnAsync();
+    }
+
+    /// <summary>The Pawn generator is lazy-loaded (see the project file) the first time it is used.</summary>
+    private async Task GeneratePawnAsync()
+    {
+        if (_pawnMaxNameLength < 8)
+        {
+            _message = "The name length limit is at least 8.";
+            return;
+        }
+
+        _generating = true;
+        try
+        {
+            await Loader.LoadAssembliesAsync(["Asn1.CodeGen.Pawn.wasm"]);
+            var (files, diagnostics) = Bench.GeneratePawn(_pawnEncoding == "uper", _pawnCore, _pawnManifest, _pawnShorten, _pawnMaxNameLength);
+            _pawn = files;
+            _pawnDiagnostics = diagnostics;
+            _pawnGenerated = Bench.HasSchema;
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.Net.Http.HttpRequestException)
+        {
+            _message = "Could not load the Pawn generator: " + e.Message;
         }
         finally
         {

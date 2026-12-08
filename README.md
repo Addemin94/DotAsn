@@ -14,6 +14,7 @@ third-party ASN.1 dependency. For browsers and Node.js, the same runtime is comp
 .asn files ─► parser ─► semantic model ─┬─► linter (asn1 lint)
                                          ├─► C# generator (asn1 generate-csharp)
                                          ├─► TypeScript generator (asn1 generate-typescript)
+                                         ├─► Pawn generator (asn1 generate-pawn)
                                          ├─► schema (asn1 generate-schema)
                                          └─► dynamic descriptors (asn1 encode/decode)
 generated C# ─► Asn1.Runtime descriptors ─► BER · CER · DER · APER · UPER · OER · COER · JER · XER · CXER
@@ -152,9 +153,12 @@ in the browser's local storage.
   another rule. **Guess type** decodes a message as every type of the schema and ranks the ones it could be.
 * **Inspect:** schema-less BER/DER/CER TLV dump. **Model:** the resolved model. **C#:** the generated code,
   highlighted from Roslyn's own parser.
+* **TypeScript** and **Pawn:** the generated files, each to download. Pawn offers both encodings,
+  COER with its core in Pawn and UPER over a host's natives, with the CLI's options for the core file,
+  the layout manifest and the name length.
 
 The first load downloads about 10 MB (the .NET runtime and the toolchain); the C# generator and Roslyn (another
-10 MB) load only when the C# tab is used. Run it locally with `dotnet run --project tools/Asn1.Studio`
+10 MB) load only when the C# tab is used, and each other generator when its tab is. Run it locally with `dotnet run --project tools/Asn1.Studio`
 (http://localhost:5119). The editor is bundled from `tools/Asn1.Studio/editor` into `wwwroot/js/editor.js`
 (committed; rebuild with `npm ci && npm run build` there after changing it).
 
@@ -168,6 +172,7 @@ The first load downloads about 10 MB (the .NET runtime and the toolchain); the C
 | [Encoding rules](docs/encoding-rules.md) | Details and limitations of each encoding rule |
 | [JSON value notation](docs/value-notation-json.md) | How values are written for the CLI, the studio and `DotAsn.Dynamic` |
 | [TypeScript guide](docs/typescript.md) | Generating TypeScript and encoding/decoding with `@dotasn/wasm` in Node.js and browsers |
+| [Pawn guide](docs/pawn.md) | Generating Pawn value layouts and COER encoders and decoders for scripts on small devices |
 | [Schema format](docs/schema-format.md) | The compiled description of types that the WebAssembly runtime loads |
 | [Diagnostics](docs/diagnostics.md) | Every diagnostic ID with its meaning |
 | [Security](docs/security.md) | Resource limits and hardening for untrusted input |
@@ -185,6 +190,7 @@ The first load downloads about 10 MB (the .NET runtime and the toolchain); the C
 | `src/Asn1.Linter` | Lint rules, configuration, suppressions |
 | `src/Asn1.CodeGen.CSharp` | C# generator (Roslyn syntax trees) |
 | `src/Asn1.CodeGen.TypeScript` | TypeScript generator (a TypeScript syntax model and printer) |
+| `src/Asn1.CodeGen.Pawn` | Pawn generator (value layouts and COER encoders and decoders, with the OER core) |
 | `src/Asn1.Runtime` | Descriptors, writer/reader contracts, buffers, shared content codecs, validation |
 | `src/Asn1.Runtime.Ber` | BER, CER, DER |
 | `src/Asn1.Runtime.Per` | APER, UPER |

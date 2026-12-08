@@ -287,6 +287,9 @@ public static class DiagnosticCatalog
     /// <summary>Type cannot be generated.</summary>
     public static readonly DiagnosticDescriptor GenerationUnsupported = D("ASN7002", DiagnosticCategory.CodeGeneration, W, "Generation unsupported", "'{0}' cannot be generated: {1}");
 
+    /// <summary>A generated name is longer than the target's limit, and the generator may not shorten it.</summary>
+    public static readonly DiagnosticDescriptor NameTooLong = D("ASN7004", DiagnosticCategory.CodeGeneration, E, "Name too long", "'{0}' is {1} characters, longer than the limit of {2}; shorten its ASN.1 name, or allow shortened names");
+
     /// <summary>An INTEGER value does not fit the generated (C# or TypeScript) type of its INTEGER type.</summary>
     public static readonly DiagnosticDescriptor ValueOutsideType = D("ASN7003", DiagnosticCategory.CodeGeneration, W, "Value outside its generated type", "the value {0} does not fit {1}, the {2} type of {3}; {4}");
 
